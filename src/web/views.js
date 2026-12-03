@@ -70,7 +70,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=2" />
+  <link rel="stylesheet" href="/static/panel.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -156,11 +156,16 @@ export function panelPage({ botName = 'WaBot' } = {}) {
       <div class="stat-row"><span>Pasta remota</span><strong id="st-root">-</strong></div>
       <div class="stat-row"><span>Status</span><strong id="st-status">-</strong></div>
       <div class="stat-row"><span>Última gravação</span><strong id="st-last">-</strong></div>
-      <p class="hint">Todo o estado (sessão do WhatsApp, configurações, grupos, AFK e logs) é gravado nessa pasta porque o disco do Render é efêmero.</p>
+      <div class="stat-row"><span>Formato de URL</span><strong id="st-form">-</strong></div>
+      <div class="actions">
+        <button type="button" class="ghost" id="storage-test">Testar armazenamento</button>
+      </div>
+      <pre class="logs hidden" id="storage-output" style="height:auto;max-height:220px;margin-top:12px"></pre>
+      <p class="hint">Todo o estado (sessão do WhatsApp, configurações, grupos, AFK e logs) é gravado nessa pasta porque o disco do Render é efêmero. Se algo falhar, o teste acima mostra exatamente qual passo e qual URL.</p>
     </section>
   </main>
 
-  <script src="/static/panel.js?v=2"></script>
+  <script src="/static/panel.js?v=4"></script>
 </body>
 </html>`;
 }

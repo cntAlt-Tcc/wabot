@@ -127,3 +127,23 @@ test('clear apaga credenciais e devolve credenciais novas', async () => {
   assert.ok(state.creds);
   assert.equal(state.creds.registered, initAuthCreds().registered);
 });
+
+test('clear reseta a memória mesmo quando a remoção falha', async () => {
+  const store = memoryStore();
+  const auth = createRemoteAuthState({
+    read: store.read,
+    write: store.write,
+    remove: async () => { throw new Error('delete indisponível'); },
+    flushDelayMs: 10
+  });
+  const state = await auth.getState();
+  state.creds.registered = true;
+  await auth.saveCreds();
+  await auth.flushNow();
+
+  await auth.clear();
+
+  const fresh = await auth.getState();
+  assert.equal(fresh.creds.registered, false, 'credenciais em memória precisam ser novas');
+  assert.equal((await auth.stats()).hasCreds, false);
+});

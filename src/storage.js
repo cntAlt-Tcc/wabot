@@ -9,7 +9,15 @@ const REQUEST_TIMEOUT_MS = config.storage.timeoutMs;
 const MAX_LOGIN_ATTEMPTS = 2;
 const LOGIN_RETRY_DELAY_MS = 400;
 
-const storageStatus = { lastWriteAt: 0, lastError: null, writes: 0, reads: 0 };
+const storageStatus = {
+  lastWriteAt: 0,
+  lastError: null,
+  lastFolderError: null,
+  writes: 0,
+  reads: 0,
+  urlForm: null,
+  layout: 'pastas'
+};
 
 let token;
 let tokenExpiresAt = 0;
@@ -129,7 +137,8 @@ async function request(path, options = {}, retry = true) {
 
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(`Erro no armazenamento (${response.status})`);
+    const method = options.method || 'GET';
+    throw new Error(`Erro no armazenamento (${response.status}) em ${method} ${path}`);
   }
   return body?.data ?? body;
 }
@@ -140,34 +149,45 @@ function resolvePath(name) {
 }
 
 const MISSING = Symbol('missing');
+const FILE_ROUTES = ['/api/files/', '/api/files'];
+const FOLDER_ROUTES = ['/api/folders/', '/api/folders'];
 
 /**
- * A doc da API mostra `documentos/notas.txt` (barras reais) em GET/PUT/DELETE,
- * mas não é explícita sobre como o path chega ao handler. Tentamos as duas
- * formas conhecidas para não depender de como o host decodifica a URL.
+ * A doc cria arquivo com `path: "/documentos/notas.txt"` (barra inicial) mas lê
+ * com `GET /api/files/documentos/notas.txt`. Se o host não normaliza as duas
+ * formas, gravar e ler caem em chaves diferentes — foi o que gerou 404 em toda
+ * gravação. Usamos a forma absoluta primeiro (mesma do body) e a relativa como
+ * plano B, lembrando qual funcionou.
  */
+let preferredForm = 0;
+// Host que não aceita subpastas: tudo vai para a raiz com nome achatado.
+let flatLayout = false;
+
+function absolutePath(path) {
+  return String(path).startsWith('/') ? String(path) : `/${path}`;
+}
+
+function relativePath(path) {
+  return absolutePath(path).replace(/^\/+/, '');
+}
+
 function fileUrlForms(path) {
-  const relative = String(path).replace(/^\/+/, '');
   return [
-    `/api/files/${encodeURI(relative)}`,
-    `/api/files/${encodeURIComponent(`/${relative}`)}`
+    `/api/files/${encodeURIComponent(absolutePath(path))}`,
+    `/api/files/${encodeURI(relativePath(path))}`
   ];
 }
 
-async function fileOperation({ method, path, body, missingIsOk = false }) {
-  const [primary, alternate] = fileUrlForms(path);
-  const options = body === undefined ? { method } : { method, body: JSON.stringify(body) };
+function orderedForms(path) {
+  const forms = fileUrlForms(path);
+  return preferredForm === 0 ? forms : [forms[1], forms[0]];
+}
 
-  try {
-    return await request(primary, options);
-  } catch (error) {
-    if (!isNotFound(error)) throw error;
-    try {
-      return await request(alternate, options);
-    } catch (second) {
-      if (missingIsOk && isNotFound(second)) return MISSING;
-      throw second;
-    }
+function rememberForm(url, path) {
+  const index = fileUrlForms(path).indexOf(url);
+  if (index >= 0) {
+    preferredForm = index;
+    storageStatus.urlForm = index === 0 ? 'absoluta (%2F...)' : 'relativa (barras)';
   }
 }
 
@@ -175,17 +195,77 @@ function isNotFound(error) {
   return error.message.includes('(404)') || error.message.includes('(405)');
 }
 
+function flatName(name) {
+  return String(name).replace(/[\/\\]+/g, '_');
+}
+
+function storagePath(name) {
+  return flatLayout ? `${ROOT}/${flatName(name)}` : resolvePath(name);
+}
+
+async function fileOperation({ method, path, body, missingIsOk = false }) {
+  const [primary, alternate] = orderedForms(path);
+  const options = body === undefined ? { method } : { method, body: JSON.stringify(body) };
+
+  try {
+    const result = await request(primary, options);
+    rememberForm(primary, path);
+    return result;
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+    try {
+      const result = await request(alternate, options);
+      rememberForm(alternate, path);
+      return result;
+    } catch (second) {
+      if (missingIsOk && isNotFound(second)) return MISSING;
+      throw second;
+    }
+  }
+}
+
+/** Cria o arquivo tentando rota e path com/sem barra inicial. */
+async function createFile(path, content) {
+  let lastError;
+  for (const route of FILE_ROUTES) {
+    for (const bodyPath of [absolutePath(path), relativePath(path)]) {
+      try {
+        return await request(route, { method: 'POST', body: JSON.stringify({ path: bodyPath, content }) });
+      } catch (error) {
+        lastError = error;
+        if (!isNotFound(error)) throw error;
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function ensureFolder(path) {
   if (ensuredFolders.has(path)) return;
-  try {
-    await request('/api/folders/', {
-      method: 'POST',
-      body: JSON.stringify({ path })
-    });
-  } catch (error) {
-    if (!error.message.includes('(400)') && !error.message.includes('(409)')) throw error;
+  let lastError;
+
+  for (const route of FOLDER_ROUTES) {
+    for (const bodyPath of [absolutePath(path), relativePath(path)]) {
+      try {
+        await request(route, { method: 'POST', body: JSON.stringify({ path: bodyPath }) });
+        ensuredFolders.add(path);
+        return;
+      } catch (error) {
+        lastError = error;
+        if (error.message.includes('(400)') || error.message.includes('(409)')) {
+          ensuredFolders.add(path);
+          return;
+        }
+        if (!isNotFound(error)) {
+          storageStatus.lastFolderError = error.message;
+          return;
+        }
+      }
+    }
   }
-  ensuredFolders.add(path);
+  // Nenhuma combinação criou a pasta. Não bloqueia a escrita: o arquivo pode
+  // ser aceito mesmo assim, e se não for o writeFile cai para o layout plano.
+  storageStatus.lastFolderError = lastError?.message || 'pasta não criada';
 }
 
 /** Cria a cadeia inteira (/wabot, /wabot/auth, /wabot/auth/keys). */
@@ -204,10 +284,23 @@ async function ensureRootFolder() {
 
 async function readFile(name) {
   try {
-    const data = await fileOperation({ method: 'GET', path: resolvePath(name), missingIsOk: true });
-    if (data === MISSING) throw new Error('Erro no armazenamento (404)');
-    storageStatus.reads += 1;
-    return data;
+    const data = await fileOperation({ method: 'GET', path: storagePath(name), missingIsOk: true });
+    if (data !== MISSING) {
+      storageStatus.reads += 1;
+      return data;
+    }
+
+    if (!flatLayout) {
+      const flat = await fileOperation({ method: 'GET', path: `${ROOT}/${flatName(name)}`, missingIsOk: true });
+      if (flat !== MISSING) {
+        flatLayout = true;
+        storageStatus.layout = 'plano';
+        storageStatus.reads += 1;
+        return flat;
+      }
+    }
+
+    throw new Error('Erro no armazenamento (404)');
   } catch (error) {
     // 404 aqui é o caso normal de documento que ainda não existe.
     if (!error.message.includes('(404)')) storageStatus.lastError = error.message;
@@ -216,46 +309,74 @@ async function readFile(name) {
 }
 
 async function writeFile(name, content) {
-  const path = resolvePath(name);
+  const path = storagePath(name);
   const parent = path.slice(0, path.lastIndexOf('/'));
-  if (parent) await ensureFolderTree(parent);
+  if (parent && parent !== ROOT) await ensureFolderTree(parent);
+
   try {
     let result = await fileOperation({ method: 'PUT', path, body: { content }, missingIsOk: true });
     if (result === MISSING) {
       try {
-        result = await request('/api/files/', {
-          method: 'POST',
-          body: JSON.stringify({ path, content })
-        });
+        result = await createFile(path, content);
       } catch (error) {
         // 400 = o arquivo existe mas o PUT não achou: vale uma nova tentativa.
         if (!error.message.includes('(400)')) throw error;
         result = await fileOperation({ method: 'PUT', path, body: { content } });
       }
     }
+
+    await calibrateOnce(path);
     storageStatus.lastWriteAt = Date.now();
     storageStatus.lastError = null;
     storageStatus.writes += 1;
     return result;
   } catch (error) {
+    if (!flatLayout && isNotFound(error)) {
+      flatLayout = true;
+      storageStatus.layout = 'plano';
+      storageStatus.lastFolderError = error.message;
+      return writeFile(name, content);
+    }
     storageStatus.lastError = error.message;
-    throw error;
+    throw new Error(`Falha ao gravar ${path}: ${error.message}`);
+  }
+}
+
+/**
+ * Depois da primeira criação, confere se o arquivo é lido de volta na forma de
+ * URL usada. Se não for, o host grava e lê em chaves diferentes — melhor
+ * descobrir aqui do que perder a sessão no próximo restart.
+ */
+let calibrated = false;
+
+async function calibrateOnce(path) {
+  if (calibrated) return;
+  calibrated = true;
+  try {
+    await fileOperation({ method: 'GET', path });
+  } catch (error) {
+    storageStatus.lastError = `Arquivo gravado mas não relido (${path}): ${error.message}`;
   }
 }
 
 async function deleteFile(name) {
-  const result = await fileOperation({ method: 'DELETE', path: resolvePath(name), missingIsOk: true });
+  let result = await fileOperation({ method: 'DELETE', path: storagePath(name), missingIsOk: true });
+  if (result === MISSING && !flatLayout) {
+    result = await fileOperation({ method: 'DELETE', path: `${ROOT}/${flatName(name)}`, missingIsOk: true });
+  }
   return result === MISSING ? null : result;
 }
 
 async function listFolder(name = '') {
-  const target = resolvePath(name).replace(/^\//, '');
-  try {
-    return await request(`/api/folders/${encodeURIComponent(target)}`);
-  } catch (error) {
-    if (error.message.includes('(404)')) return [];
-    throw error;
+  const target = relativePath(resolvePath(name));
+  for (const route of [`/api/folders/${encodeURI(target)}`, `/api/folders/${encodeURIComponent(`/${target}`)}`]) {
+    try {
+      return await request(route);
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+    }
   }
+  return [];
 }
 
 function parseJsonContent(value, fallback) {
