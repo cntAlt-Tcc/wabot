@@ -114,3 +114,20 @@ porque o disco do Render é efêmero. Não existe banco local.
   status, configurações, logs, `/on` e validação de entrada.
 - Ao criar um comando novo, `test/commands.test.js` já cobre o carregamento e
   a unicidade dos aliases.
+
+## Comandos, permissões e instância
+
+- **Identidade é por número, não por JID.** Em grupos com LID o mesmo
+  participante aparece como `@lid`, `@s.whatsapp.net` ou em `phoneNumber`.
+  `findParticipant()` compara todos os campos por número; comparar só `id`
+  fazia o dono e o admin não serem reconhecidos ("exige ser administrador").
+- **Dono por LID:** quando o dono fala com os dois formatos, `learnOwnerLids()`
+  guarda o LID em `ownerLids` para as próximas mensagens.
+- **Uma instância só:** `utils/instance.js` grava `instance.json` com heartbeat
+  de 30s (stale em 90s). Sem isso, a instância antiga de um deploy continua
+  conectada e cada comando é executado duas vezes.
+- **Dedupe de mensagem:** `alreadyHandled()` descarta o mesmo `key.id` vindo de
+  dois sockets ou de `notify` + `append`.
+- **Menu:** `utils/menu.js` usa a moldura do bot de referência
+  (`Bot Refencia/nazu-bot-main.zip`); submenus são `menumemb`, `menuadm`,
+  `menudono` e os itens saem do registro (`commandItems`).

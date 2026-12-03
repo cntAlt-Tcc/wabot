@@ -1,26 +1,43 @@
 import { jidNumber, normalizeJid } from './jid.js';
 
-function participantId(participant) {
-  return normalizeJid(participant?.id || participant?.jid || participant?.lid || '');
+/**
+ * No Baileys v7 o mesmo participante pode aparecer como `@lid`, como
+ * `@s.whatsapp.net` ou com o telefone em `phoneNumber`. Comparar só `id`
+ * deixa de reconhecer o dono e o admin em grupos que usam LID.
+ */
+function participantIds(participant) {
+  return [
+    participant?.id,
+    participant?.jid,
+    participant?.lid,
+    participant?.phoneNumber,
+    participant?.phoneJid,
+    participant?.phoneNumberJid
+  ].filter(Boolean);
 }
 
-function participantNumber(participant) {
-  return jidNumber(participant?.id || participant?.jid || participant?.lid || '');
+function numbersOf(values) {
+  return values.map(jidNumber).filter(Boolean);
 }
 
 function findParticipant(metadata, identities) {
   if (!metadata?.participants) return null;
-  const wanted = new Set([
-    normalizeJid(identities?.jid),
+
+  const wantedJids = new Set([identities?.jid, ...(identities?.jids || [])]
+    .filter(Boolean)
+    .map(normalizeJid));
+  // Telefone e LID são a mesma pessoa: comparamos todos contra todos, porque
+  // cada lado pode expor um formato diferente.
+  const wantedNumbers = new Set(numbersOf([
     ...(identities?.phones || []),
-    ...(identities?.lids || [])
-  ]);
-  const wantedNumbers = new Set([...(identities?.phones || []), ...(identities?.lids || [])]);
+    ...(identities?.lids || []),
+    identities?.number
+  ]));
+
   return metadata.participants.find(participant => {
-    const id = participantId(participant);
-    if (id && wanted.has(id)) return true;
-    const number = participantNumber(participant);
-    return number && wantedNumbers.has(number);
+    const ids = participantIds(participant);
+    if (ids.some(id => wantedJids.has(normalizeJid(id)))) return true;
+    return numbersOf(ids).some(number => wantedNumbers.has(number));
   }) || null;
 }
 
@@ -38,15 +55,29 @@ function isGroupOwner(metadata, identities) {
   return Boolean(participant && participant.admin === 'superadmin');
 }
 
-function isBotAdmin(metadata, botJid) {
-  return isGroupAdmin(metadata, { jid: botJid, phones: [jidNumber(botJid)], lids: [] });
+function isBotAdmin(metadata, botJid, botLid) {
+  return isGroupAdmin(metadata, {
+    jid: botJid,
+    jids: [botLid].filter(Boolean),
+    phones: numbersOf([botJid]),
+    lids: numbersOf([botLid])
+  });
 }
 
 function isOwner(settings, identities) {
-  const owners = new Set((settings?.ownerNumbers || []).map(String));
-  const ownerLids = new Set((settings?.ownerLids || []).map(String));
-  return (identities?.phones || []).some(number => owners.has(number))
-    || (identities?.lids || []).some(lid => ownerLids.has(lid));
+  const owners = new Set([
+    ...(settings?.ownerNumbers || []),
+    ...(settings?.ownerLids || [])
+  ].map(String));
+  if (!owners.size) return false;
+
+  const mine = [
+    ...(identities?.phones || []),
+    ...(identities?.lids || []),
+    identities?.number
+  ].filter(Boolean).map(String);
+
+  return mine.some(number => owners.has(number));
 }
 
 export {
