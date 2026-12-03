@@ -111,7 +111,8 @@
       $('st-last').textContent = data.storage.lastFlushAt ? ago(data.storage.lastFlushAt) : 'nenhuma ainda';
       const form = data.storage.urlForm || 'detectando';
       const layout = data.storage.layout === 'plano' ? 'layout plano' : 'pastas';
-      $('st-form').textContent = `${form} · ${layout}`;
+      const limit = data.storage.maxBytes ? ` · ~${data.storage.maxBytes}B/arquivo` : '';
+      $('st-form').textContent = `${form} · ${layout}${limit}`;
     }
   }
 

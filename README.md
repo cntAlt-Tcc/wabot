@@ -144,6 +144,17 @@ O cliente já se adapta sozinho às variações da API:
 
 Se o teste falhar em todos os passos, o problema é credencial ou permissão da API, não o bot: confira `CONFIG_STORAGE_USERNAME`, `CONFIG_STORAGE_PASSWORD` e se o usuário consegue criar arquivos em `/wabot` pelo site da apifile.
 
+### Arquivo grande (erro 413)
+
+A API limita o tamanho de cada arquivo. O `pre-key.json` do Baileys nasce com dezenas de KB e estourava esse limite, derrubando a sessão. O bot resolve sozinho:
+
+1. mede o limite no boot (testando 1 KB, 2 KB, 4 KB... até a API recusar) e guarda o resultado em `/wabot/limits.json`;
+2. a partir daí, todo documento maior que o limite é gravado em partes (`pre-key.json.part0`, `.part1`, ...) e o arquivo original vira um manifesto;
+3. na leitura as partes são remontadas, então o Baileys nem percebe;
+4. se a API recusar mesmo assim, o limite é reduzido pela metade e a gravação é refeita.
+
+O painel mostra o limite medido na linha *Formato de URL* (ex.: `absoluta (%2F...) · pastas · ~3686B/arquivo`). Se aparecer `tempo esgotado`, aumente `CONFIG_STORAGE_TIMEOUT_MS` — 3000 ms é pouco para uma API que grava em outro serviço; use 15000.
+
 ## Limites e avisos
 
 - **Render free hiberna**: use o ping em `/on`. Sem isso, não fica 24/7.

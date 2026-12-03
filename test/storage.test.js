@@ -110,3 +110,53 @@ test('cai para o layout plano quando o host não aceita subpastas', async () => 
     api.state.noFolders = false;
   }
 });
+
+test('fatia documentos maiores que o limite da API', async () => {
+  api.state.maxBytes = 4096;
+  const fresh = (await import('../src/storage.js?chunk=1')).default;
+  try {
+    const big = JSON.stringify({ keys: Array.from({ length: 300 }, (_, i) => `chave-${i}-${'x'.repeat(30)}`) });
+    assert.ok(big.length > 8000, 'o teste precisa de conteúdo grande');
+
+    await fresh.writeFile('auth/keys/pre-key.json', big);
+
+    const manifest = JSON.parse(api.files.get('/wabot/auth/keys/pre-key.json'));
+    assert.ok(manifest.__wabot_chunks > 1, 'deveria virar um manifesto com partes');
+    assert.ok(api.files.has('/wabot/auth/keys/pre-key.json.part0'));
+
+    assert.equal(await fresh.readFile('auth/keys/pre-key.json'), big);
+
+    const restarted = (await import('../src/storage.js?chunk2=1')).default;
+    assert.equal(await restarted.readFile('auth/keys/pre-key.json'), big, 'outro processo lê o mesmo conteúdo');
+  } finally {
+    api.state.maxBytes = 0;
+  }
+});
+
+test('reduz as partes quando o limite em cache está errado', async () => {
+  api.state.maxBytes = 2048;
+  api.files.set('/wabot/limits.json', JSON.stringify({ maxBytes: 100000 }));
+  const fresh = (await import('../src/storage.js?heal=1')).default;
+  try {
+    const big = 'y'.repeat(9000);
+    await fresh.writeFile('grande.json', big);
+    assert.equal(await fresh.readFile('grande.json'), big);
+  } finally {
+    api.state.maxBytes = 0;
+  }
+});
+
+test('apagar documento fatiado remove as partes', async () => {
+  api.state.maxBytes = 2048;
+  const fresh = (await import('../src/storage.js?del=1')).default;
+  try {
+    const big = 'z'.repeat(5000);
+    await fresh.writeFile('apagar-grande.json', big);
+    assert.ok(api.files.has('/wabot/apagar-grande.json.part0'));
+    await fresh.deleteFile('apagar-grande.json');
+    assert.equal(api.files.has('/wabot/apagar-grande.json'), false);
+    assert.equal(api.files.has('/wabot/apagar-grande.json.part0'), false);
+  } finally {
+    api.state.maxBytes = 0;
+  }
+});

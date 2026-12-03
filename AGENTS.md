@@ -34,6 +34,12 @@ porque o disco do Render é efêmero. Não existe banco local.
   (`/wabot/auth_creds.json`) e `readFile()` procura nos dois layouts.
   `POST /api/storage/test` faz o round-trip completo e é a primeira coisa a
   rodar quando aparecer erro de armazenamento.
+- A API recusa arquivo grande com 413 (o `pre-key.json` do Baileys passa de
+  60 KB). `detectLimit()` mede o teto no boot (1 KB dobrando até falhar) e
+  guarda em `/wabot/limits.json`; `writeFile()` fatia o conteúdo em
+  `<nome>.partN` e grava um manifesto no arquivo original; `readFile()`
+  remonta. Um 413 em produção reduz o teto pela metade e refaz a gravação.
+  Nunca grave documento grande com `writeRaw()` — ele não fatia.
 - `src/remote-auth-state.js` — `AuthenticationState` do Baileys persistido na
   API. Credenciais em `auth/creds.json`; chaves agrupadas por categoria em
   `auth/keys/<tipo>.json`. Gravações são agrupadas (debounce) porque o

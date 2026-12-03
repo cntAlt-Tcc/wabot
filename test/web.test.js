@@ -166,8 +166,9 @@ test('POST /api/storage/test faz o round-trip de gravar, ler e apagar', async ()
   const body = await response.json();
   assert.equal(body.ok, true, JSON.stringify(body.steps));
   assert.equal(body.root, '/wabot');
-  assert.deepEqual(body.steps.map(step => step.name), ['gravar', 'ler de volta', 'conteúdo confere', 'apagar']);
-  assert.ok(body.steps.every(step => step.ok));
+  assert.deepEqual(body.steps.map(step => step.name), ['gravar', 'ler de volta', 'conteúdo confere', 'apagar', 'medir limite']);
+  assert.ok(body.steps.every(step => step.ok), JSON.stringify(body.steps));
+  assert.ok(body.maxBytes > 0, 'deveria reportar o limite por arquivo');
 });
 
 test('pareamento recusa número inválido antes de abrir o socket', async () => {

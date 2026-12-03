@@ -16,7 +16,8 @@ const storageStatus = {
   writes: 0,
   reads: 0,
   urlForm: null,
-  layout: 'pastas'
+  layout: 'pastas',
+  maxBytes: null
 };
 
 let token;
@@ -138,7 +139,8 @@ async function request(path, options = {}, retry = true) {
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const method = options.method || 'GET';
-    throw new Error(`Erro no armazenamento (${response.status}) em ${method} ${path}`);
+    const detail = body?.error ? `: ${body.error}` : '';
+    throw new Error(`Erro no armazenamento (${response.status}) em ${method} ${path}${detail}`);
   }
   return body?.data ?? body;
 }
@@ -282,7 +284,7 @@ async function ensureRootFolder() {
   await ensureFolderTree(ROOT);
 }
 
-async function readFile(name) {
+async function readRaw(name) {
   try {
     const data = await fileOperation({ method: 'GET', path: storagePath(name), missingIsOk: true });
     if (data !== MISSING) {
@@ -308,7 +310,7 @@ async function readFile(name) {
   }
 }
 
-async function writeFile(name, content) {
+async function writeRaw(name, content) {
   const path = storagePath(name);
   const parent = path.slice(0, path.lastIndexOf('/'));
   if (parent && parent !== ROOT) await ensureFolderTree(parent);
@@ -335,7 +337,7 @@ async function writeFile(name, content) {
       flatLayout = true;
       storageStatus.layout = 'plano';
       storageStatus.lastFolderError = error.message;
-      return writeFile(name, content);
+      return writeRaw(name, content);
     }
     storageStatus.lastError = error.message;
     throw new Error(`Falha ao gravar ${path}: ${error.message}`);
@@ -359,7 +361,7 @@ async function calibrateOnce(path) {
   }
 }
 
-async function deleteFile(name) {
+async function deleteRaw(name) {
   let result = await fileOperation({ method: 'DELETE', path: storagePath(name), missingIsOk: true });
   if (result === MISSING && !flatLayout) {
     result = await fileOperation({ method: 'DELETE', path: `${ROOT}/${flatName(name)}`, missingIsOk: true });
@@ -377,6 +379,150 @@ async function listFolder(name = '') {
     }
   }
   return [];
+}
+
+const CHUNK_DEFAULT = 3000;
+const CHUNK_MIN = 512;
+const CHUNK_MAX = 262144;
+const LIMIT_CACHE = `${ROOT}/limits.json`;
+
+let maxBytes = 0;
+let limitPromise;
+
+function isTooLarge(error) {
+  return error.message.includes('(413)');
+}
+
+/** A API recusa arquivo grande (413). Detecta o teto e fatia o conteúdo. */
+function chunkContent(content, size) {
+  const parts = [];
+  for (let index = 0; index < content.length; index += size) {
+    parts.push(content.slice(index, index + size));
+  }
+  return parts;
+}
+
+function manifestOf(content) {
+  if (typeof content !== 'string' || content.length > 200 || !content.startsWith('{')) return null;
+  try {
+    const value = JSON.parse(content);
+    return value && Number.isInteger(value.__wabot_chunks) && value.__wabot_chunks > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readRawQuiet(name) {
+  try {
+    return await readRaw(name);
+  } catch {
+    return null;
+  }
+}
+
+async function detectLimit() {
+  if (maxBytes) return maxBytes;
+  if (limitPromise) return limitPromise;
+
+  limitPromise = (async () => {
+    const cached = await readRawQuiet(LIMIT_CACHE);
+    if (cached) {
+      try {
+        const value = Number(JSON.parse(cached).maxBytes);
+        if (Number.isFinite(value) && value >= CHUNK_MIN) {
+          maxBytes = Math.floor(value);
+          storageStatus.maxBytes = maxBytes;
+          return maxBytes;
+        }
+      } catch {
+        // cache corrompido: mede de novo
+      }
+    }
+
+    let best = 0;
+    for (let size = 1024; size <= CHUNK_MAX; size *= 2) {
+      const probe = `${ROOT}/_limite_${size}.json`;
+      try {
+        await writeRaw(probe, 'x'.repeat(size));
+        best = size;
+      } catch (error) {
+        if (!isTooLarge(error) && !isNotFound(error)) break;
+        break;
+      } finally {
+        await deleteRaw(probe).catch(() => {});
+      }
+    }
+
+    maxBytes = Math.max(CHUNK_MIN, Math.floor((best || CHUNK_MIN) * 0.9));
+    storageStatus.maxBytes = maxBytes;
+    await writeRaw(LIMIT_CACHE, JSON.stringify({ maxBytes, at: Date.now() })).catch(() => {});
+    return maxBytes;
+  })().finally(() => {
+    limitPromise = undefined;
+  });
+
+  return limitPromise;
+}
+
+async function dropStaleChunks(name, keep) {
+  for (let index = keep; index < keep + 64; index += 1) {
+    const removed = await deleteRaw(`${name}.part${index}`).catch(() => null);
+    if (removed === null) return;
+  }
+}
+
+async function readFile(name) {
+  const raw = await readRaw(name);
+  const manifest = manifestOf(raw);
+  if (!manifest) return raw;
+
+  const parts = [];
+  for (let index = 0; index < manifest.__wabot_chunks; index += 1) {
+    parts.push(await readRaw(`${name}.part${index}`));
+  }
+  return parts.join('');
+}
+
+async function writeFile(name, content, attempt = 0) {
+  const text = typeof content === 'string' ? content : String(content);
+  const limit = text.length > CHUNK_DEFAULT ? await detectLimit() : maxBytes || CHUNK_DEFAULT;
+
+  try {
+    if (text.length <= limit) {
+      const result = await writeRaw(name, text);
+      await dropStaleChunks(name, 0);
+      return result;
+    }
+
+    const parts = chunkContent(text, limit);
+    for (let index = 0; index < parts.length; index += 1) {
+      await writeRaw(`${name}.part${index}`, parts[index]);
+    }
+    const result = await writeRaw(name, JSON.stringify({ __wabot_chunks: parts.length, bytes: text.length }));
+    await dropStaleChunks(name, parts.length);
+    return result;
+  } catch (error) {
+    // Se o teto detectado estava otimista, reduz e refaz com partes menores.
+    const current = maxBytes || CHUNK_DEFAULT;
+    if (isTooLarge(error) && attempt < 6 && current > CHUNK_MIN) {
+      maxBytes = Math.max(CHUNK_MIN, Math.floor(Math.min(current, text.length) / 2));
+      storageStatus.maxBytes = maxBytes;
+      await writeRaw(LIMIT_CACHE, JSON.stringify({ maxBytes, at: Date.now() })).catch(() => {});
+      return writeFile(name, text, attempt + 1);
+    }
+    throw error;
+  }
+}
+
+async function deleteFile(name) {
+  const raw = await readRawQuiet(name);
+  const manifest = manifestOf(raw);
+  if (manifest) {
+    for (let index = 0; index < manifest.__wabot_chunks; index += 1) {
+      await deleteRaw(`${name}.part${index}`).catch(() => {});
+    }
+  }
+  return deleteRaw(name);
 }
 
 function parseJsonContent(value, fallback) {
@@ -411,6 +557,7 @@ async function writeJsonDocument(name, document) {
 
 export {
   storageStatus,
+  detectLimit,
   ensureFolder,
   ensureFolderTree,
   ensureRootFolder,
@@ -427,6 +574,7 @@ export {
 
 export default {
   storageStatus,
+  detectLimit,
   ensureFolder,
   ensureFolderTree,
   ensureRootFolder,

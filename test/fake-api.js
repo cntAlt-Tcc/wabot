@@ -43,6 +43,8 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     rawPaths: false,
     // Simula um host que não aceita criar/usar subpastas.
     noFolders: false,
+    // Limite de conteúdo por arquivo (0 = sem limite). Acima disso: 413.
+    maxBytes: 0,
     reads: 0,
     failures: 0,
     files,
@@ -109,6 +111,10 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
 
     if (url.pathname === '/api/files/' && request.method === 'POST') {
       const body = await readBody(request);
+      if (state.maxBytes > 0 && body.content.length > state.maxBytes) {
+        send(413, { success: false, error: 'conteúdo muito grande' });
+        return;
+      }
       if (state.failNextWrites > 0) {
         state.failNextWrites -= 1;
         state.failures += 1;
@@ -154,8 +160,13 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
       }
 
       if (request.method === 'PUT') {
+        const body = await readBody(request);
         if (!files.has(path)) {
           send(404, { success: false, error: 'arquivo não encontrado' });
+          return;
+        }
+        if (state.maxBytes > 0 && body.content.length > state.maxBytes) {
+          send(413, { success: false, error: 'conteúdo muito grande' });
           return;
         }
         if (state.failNextWrites > 0) {
@@ -164,7 +175,6 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
           send(500, { success: false, error: 'falha simulada' });
           return;
         }
-        const body = await readBody(request);
         files.set(path, body.content);
         state.writes += 1;
         send(200, { success: true, data: { path } });

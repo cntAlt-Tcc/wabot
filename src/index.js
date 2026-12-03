@@ -3,6 +3,7 @@ import logger from './logger.js';
 import { createApp } from './web/app.js';
 import { startServices, shutdown } from './bot.js';
 import { getStatus } from './runtime.js';
+import storage from './storage.js';
 
 validateConfig();
 
@@ -13,9 +14,18 @@ const server = app.listen(config.port, () => {
   logger.info(`Painel disponível em ${config.publicUrl || `http://localhost:${config.port}`}/painel`);
 });
 
+if (config.storage.timeoutMs < 8000) {
+  logger.warn(`CONFIG_STORAGE_TIMEOUT_MS=${config.storage.timeoutMs}ms é curto demais para a API; use pelo menos 15000.`);
+}
+
 startServices().catch(error => {
   logger.error(`Falha ao iniciar o bot: ${error.message}`);
 });
+
+// Mede o limite de tamanho por arquivo antes do primeiro pre-key.json grande.
+storage.detectLimit()
+  .then(limit => logger.info(`Limite por arquivo no armazenamento: ~${limit} bytes`))
+  .catch(error => logger.warn(`Não consegui medir o limite de tamanho do armazenamento: ${error.message}`));
 
 let shuttingDown = false;
 for (const signal of ['SIGTERM', 'SIGINT']) {

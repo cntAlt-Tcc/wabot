@@ -70,7 +70,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=4" />
+  <link rel="stylesheet" href="/static/panel.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -165,7 +165,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
     </section>
   </main>
 
-  <script src="/static/panel.js?v=4"></script>
+  <script src="/static/panel.js?v=5"></script>
 </body>
 </html>`;
 }
