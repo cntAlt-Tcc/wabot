@@ -464,21 +464,36 @@ async function detectLimit() {
   return limitPromise;
 }
 
-async function dropStaleChunks(name, keep) {
-  for (let index = keep; index < keep + 64; index += 1) {
-    const removed = await deleteRaw(`${name}.part${index}`).catch(() => null);
-    if (removed === null) return;
+function partPath(name, generation, index) {
+  return generation ? `${name}.${generation}.part${index}` : `${name}.part${index}`;
+}
+
+/**
+ * Cada gravação usa uma geração nova de partes e só então troca o manifesto.
+ * Assim uma falha no meio nunca faz a leitura montar metade antiga com metade
+ * nova — o manifesto antigo continua apontando para as partes antigas.
+ */
+async function dropParts(name, manifest) {
+  if (!manifest) return;
+  for (let index = 0; index < manifest.__wabot_chunks; index += 1) {
+    await deleteRaw(partPath(name, manifest.gen, index)).catch(() => {});
   }
 }
+
+const knownManifests = new Map();
 
 async function readFile(name) {
   const raw = await readRaw(name);
   const manifest = manifestOf(raw);
-  if (!manifest) return raw;
+  if (!manifest) {
+    knownManifests.delete(name);
+    return raw;
+  }
 
+  knownManifests.set(name, manifest);
   const parts = [];
   for (let index = 0; index < manifest.__wabot_chunks; index += 1) {
-    parts.push(await readRaw(`${name}.part${index}`));
+    parts.push(await readRaw(partPath(name, manifest.gen, index)));
   }
   return parts.join('');
 }
@@ -488,18 +503,29 @@ async function writeFile(name, content, attempt = 0) {
   const limit = text.length > CHUNK_DEFAULT ? await detectLimit() : maxBytes || CHUNK_DEFAULT;
 
   try {
-    if (text.length <= limit) {
+    const willChunk = text.length > limit;
+    // Só vale gastar um GET para descobrir a geração anterior quando o arquivo
+    // já era fatiado; um arquivo pequeno nunca teve partes para limpar.
+    let previous = knownManifests.get(name) || null;
+    if (willChunk && !previous) previous = manifestOf(await readRawQuiet(name));
+
+    if (!willChunk) {
       const result = await writeRaw(name, text);
-      await dropStaleChunks(name, 0);
+      knownManifests.delete(name);
+      await dropParts(name, previous);
       return result;
     }
 
+    const generation = Date.now().toString(36);
     const parts = chunkContent(text, limit);
     for (let index = 0; index < parts.length; index += 1) {
-      await writeRaw(`${name}.part${index}`, parts[index]);
+      await writeRaw(partPath(name, generation, index), parts[index]);
     }
-    const result = await writeRaw(name, JSON.stringify({ __wabot_chunks: parts.length, bytes: text.length }));
-    await dropStaleChunks(name, parts.length);
+
+    const manifest = { __wabot_chunks: parts.length, gen: generation, bytes: text.length };
+    const result = await writeRaw(name, JSON.stringify(manifest));
+    knownManifests.set(name, manifest);
+    await dropParts(name, previous);
     return result;
   } catch (error) {
     // Se o teto detectado estava otimista, reduz e refaz com partes menores.
@@ -516,12 +542,8 @@ async function writeFile(name, content, attempt = 0) {
 
 async function deleteFile(name) {
   const raw = await readRawQuiet(name);
-  const manifest = manifestOf(raw);
-  if (manifest) {
-    for (let index = 0; index < manifest.__wabot_chunks; index += 1) {
-      await deleteRaw(`${name}.part${index}`).catch(() => {});
-    }
-  }
+  await dropParts(name, manifestOf(raw));
+  knownManifests.delete(name);
   return deleteRaw(name);
 }
 

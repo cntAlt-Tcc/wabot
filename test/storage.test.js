@@ -122,7 +122,10 @@ test('fatia documentos maiores que o limite da API', async () => {
 
     const manifest = JSON.parse(api.files.get('/wabot/auth/keys/pre-key.json'));
     assert.ok(manifest.__wabot_chunks > 1, 'deveria virar um manifesto com partes');
-    assert.ok(api.files.has('/wabot/auth/keys/pre-key.json.part0'));
+    assert.ok(
+      [...api.files.keys()].some(key => /pre-key\.json\.[a-z0-9]+\.part0$/.test(key)),
+      'deveria existir a primeira parte da geração atual'
+    );
 
     assert.equal(await fresh.readFile('auth/keys/pre-key.json'), big);
 
@@ -152,10 +155,35 @@ test('apagar documento fatiado remove as partes', async () => {
   try {
     const big = 'z'.repeat(5000);
     await fresh.writeFile('apagar-grande.json', big);
-    assert.ok(api.files.has('/wabot/apagar-grande.json.part0'));
+    assert.ok([...api.files.keys()].some(key => key.startsWith('/wabot/apagar-grande.json.')));
     await fresh.deleteFile('apagar-grande.json');
     assert.equal(api.files.has('/wabot/apagar-grande.json'), false);
-    assert.equal(api.files.has('/wabot/apagar-grande.json.part0'), false);
+    assert.equal([...api.files.keys()].filter(key => key.startsWith('/wabot/apagar-grande.json.')).length, 0);
+  } finally {
+    api.state.maxBytes = 0;
+  }
+});
+
+test('troca de geração não mistura conteúdo e limpa as partes antigas', async () => {
+  api.state.maxBytes = 2048;
+  const fresh = (await import('../src/storage.js?gen=1')).default;
+  try {
+    await fresh.writeFile('geracao.json', 'a'.repeat(6000));
+    await fresh.writeFile('geracao.json', 'b'.repeat(5000));
+
+    const parts = [...api.files.keys()].filter(key => key.startsWith('/wabot/geracao.json.'));
+    assert.equal(new Set(parts).size, parts.length);
+    assert.ok(parts.length > 0);
+    assert.equal(parts.filter(key => key.endsWith('.part0')).length, 1, 'só uma geração ativa');
+    assert.equal(await fresh.readFile('geracao.json'), 'b'.repeat(5000));
+
+    await fresh.writeFile('geracao.json', 'curto');
+    assert.equal(await fresh.readFile('geracao.json'), 'curto');
+    assert.equal(
+      [...api.files.keys()].filter(key => key.startsWith('/wabot/geracao.json.')).length,
+      0,
+      'arquivo pequeno deveria apagar as partes'
+    );
   } finally {
     api.state.maxBytes = 0;
   }
