@@ -17,7 +17,8 @@ const storageStatus = {
   reads: 0,
   urlForm: null,
   layout: 'pastas',
-  maxBytes: null
+  maxBytes: null,
+  limitError: null
 };
 
 let token;
@@ -145,6 +146,51 @@ async function request(path, options = {}, retry = true) {
   return body?.data ?? body;
 }
 
+const TEXT_FIELDS = ['content', 'text', 'body', 'data'];
+
+/** A API pode devolver o texto direto ou dentro de um objeto de metadados. */
+function contentOf(value) {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') {
+    for (const field of TEXT_FIELDS) {
+      if (typeof value[field] === 'string') return value[field];
+    }
+  }
+  return null;
+}
+
+/** GET binário: /api/download devolve o arquivo cru, não JSON. */
+async function requestText(path, retry = true) {
+  const authToken = await getToken();
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      headers: { accept: '*/*', authorization: `Bearer ${authToken}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+  } catch (error) {
+    if (retry) return requestText(path, false);
+    const motivo = isTimeout(error) ? `tempo esgotado (${REQUEST_TIMEOUT_MS}ms)` : error.message;
+    throw new Error(`Falha ao falar com o armazenamento: ${motivo}`);
+  }
+
+  if (response.status === 401 && retry) {
+    token = undefined;
+    tokenExpiresAt = 0;
+    return requestText(path, false);
+  }
+  if (!response.ok) {
+    throw new Error(`Erro no armazenamento (${response.status}) em GET ${path}`);
+  }
+
+  const text = await response.text();
+  try {
+    return contentOf(JSON.parse(text)) ?? text;
+  } catch {
+    return text;
+  }
+}
+
 function resolvePath(name) {
   if (name.startsWith('/')) return name;
   return `${ROOT}/${name}`;
@@ -242,7 +288,7 @@ async function findReadableForm(path, content) {
   for (let index = 0; index < forms.length; index += 1) {
     try {
       const value = await request(forms[index]);
-      if (String(value) === String(content)) return index;
+      if ((await textOf(path, value)) === String(content)) return index;
     } catch {
       // forma errada ou conteúdo antigo: tenta a próxima
     }
@@ -351,19 +397,21 @@ async function ensureRootFolder() {
 
 async function readRaw(name) {
   try {
-    const data = await fileOperation({ method: 'GET', path: storagePath(name), missingIsOk: true });
+    const path = storagePath(name);
+    const data = await fileOperation({ method: 'GET', path, missingIsOk: true });
     if (data !== MISSING) {
       storageStatus.reads += 1;
-      return data;
+      return await textOf(path, data);
     }
 
     if (!flatLayout) {
-      const flat = await fileOperation({ method: 'GET', path: `${ROOT}/${flatName(name)}`, missingIsOk: true });
+      const flatPath = `${ROOT}/${flatName(name)}`;
+      const flat = await fileOperation({ method: 'GET', path: flatPath, missingIsOk: true });
       if (flat !== MISSING) {
         flatLayout = true;
         storageStatus.layout = 'plano';
         storageStatus.reads += 1;
-        return flat;
+        return await textOf(flatPath, flat);
       }
     }
 
@@ -454,6 +502,24 @@ function manifestOf(content) {
   }
 }
 
+/** Converte a resposta do GET em texto; se vier só metadados, baixa o arquivo. */
+async function textOf(path, value) {
+  const content = contentOf(value);
+  if (content !== null) return content;
+
+  if (value && typeof value === 'object' && Array.isArray(value.chunks)) {
+    for (const url of orderedForms(path)) {
+      try {
+        return await requestText(url.replace('/api/files/', '/api/download/'));
+      } catch (error) {
+        if (!isNotFound(error)) throw error;
+      }
+    }
+  }
+
+  return String(value);
+}
+
 async function readRawQuiet(name) {
   try {
     return await readRaw(name);
@@ -482,19 +548,30 @@ async function detectLimit() {
     }
 
     let best = 0;
+    let failure = null;
     for (let size = 1024; size <= CHUNK_MAX; size *= 2) {
       const probe = `${ROOT}/_limite_${size}.json`;
       try {
         await writeRaw(probe, 'x'.repeat(size));
         best = size;
       } catch (error) {
-        if (!isTooLarge(error) && !isNotFound(error)) break;
+        failure = error;
         break;
       } finally {
         await deleteRaw(probe).catch(() => {});
       }
     }
 
+    // Se a falha não foi de tamanho, o armazenamento está com outro problema:
+    // não inventa um limite de 512 bytes nem grava isso no cache.
+    if (!best && failure && !isTooLarge(failure)) {
+      storageStatus.limitError = failure.message;
+      maxBytes = CHUNK_DEFAULT;
+      storageStatus.maxBytes = maxBytes;
+      return maxBytes;
+    }
+
+    storageStatus.limitError = null;
     maxBytes = Math.max(CHUNK_MIN, Math.floor((best || CHUNK_MIN) * 0.9));
     storageStatus.maxBytes = maxBytes;
     await writeRaw(LIMIT_CACHE, JSON.stringify({ maxBytes, at: Date.now() })).catch(() => {});

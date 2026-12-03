@@ -207,3 +207,23 @@ test('acha a URL certa quando o host usa o path da URL literalmente', async () =
     api.state.strictPaths = false;
   }
 });
+
+test('lê o conteúdo quando a API devolve metadados com content', async () => {
+  const fresh = (await import('../src/storage.js?wrap=1')).default;
+  await fresh.writeFile('envelope.json', '{"a":1}');
+  assert.equal(await fresh.readFile('envelope.json'), '{"a":1}');
+  // A gravação seguinte tem que achar o mesmo arquivo, não criar outro.
+  await fresh.writeFile('envelope.json', '{"a":2}');
+  assert.equal(await fresh.readFile('envelope.json'), '{"a":2}');
+});
+
+test('baixa o arquivo quando o GET devolve só metadados', async () => {
+  api.state.metadataOnly = true;
+  const fresh = (await import('../src/storage.js?meta=1')).default;
+  try {
+    await fresh.writeFile('metadados.json', '{"b":2}');
+    assert.equal(await fresh.readFile('metadados.json'), '{"b":2}');
+  } finally {
+    api.state.metadataOnly = false;
+  }
+});

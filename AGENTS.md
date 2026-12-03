@@ -34,8 +34,11 @@ porque o disco do Render é efêmero. Não existe banco local.
   final; e `ensureFolderTree()` cria a cadeia de pastas antes de gravar. Se o
   host recusar subpastas, `writeFile()` cai para o layout plano
   (`/wabot/auth_creds.json`) e `readFile()` procura nos dois layouts.
-  `POST /api/storage/test` faz o round-trip completo e é a primeira coisa a
-  rodar quando aparecer erro de armazenamento.
+  O GET devolve o texto dentro de `data.content` (ou só metadados com
+  `chunks`, e aí `textOf()` baixa por `/api/download/{path}`) — comparar a
+  resposta crua com o que foi gravado dá falso negativo.
+  `POST /api/storage/test` faz o round-trip completo (gravar, ler, atualizar,
+  reler, apagar) e é a primeira coisa a rodar quando aparecer erro.
 - A API recusa arquivo grande com 413 (o `pre-key.json` do Baileys passa de
   60 KB). `detectLimit()` mede o teto no boot (1 KB dobrando até falhar) e
   guarda em `/wabot/limits.json`; `writeFile()` fatia o conteúdo em

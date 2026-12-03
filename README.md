@@ -141,7 +141,8 @@ O cliente já se adapta sozinho às variações da API:
 - tenta a URL do arquivo em três formas — `/api/files//wabot/x` (mantém a barra inicial no parâmetro), `/api/files/%2Fwabot%2Fx` e `/api/files/wabot/x` — e guarda qual funcionou;
 - **depois de criar**, lê o arquivo de volta para confirmar que ele é alcançável; se não for, cria com o outro formato de `path`. Sem isso, criar funcionava e atualizar dava 404, porque a API guarda o path exatamente como recebeu;
 - tenta criar arquivo/pasta nas rotas com e sem barra final;
-- se a API recusar subpastas, passa a gravar tudo achatado em `/wabot` (`auth_creds.json`, `config.json`, ...), e a linha *Formato de URL* do painel mostra `layout plano`.
+- se a API recusar subpastas, passa a gravar tudo achatado em `/wabot` (`auth_creds.json`, `config.json`, ...), e a linha *Formato de URL* do painel mostra `layout plano`;
+- a leitura aceita as duas formas de resposta: texto puro ou `data.content`; se o host devolver só metadados (`chunks`), o conteúdo é baixado por `/api/download/{path}`.
 
 Se o teste falhar em todos os passos, o problema é credencial ou permissão da API, não o bot: confira `CONFIG_STORAGE_USERNAME`, `CONFIG_STORAGE_PASSWORD` e se o usuário consegue criar arquivos em `/wabot` pelo site da apifile.
 
