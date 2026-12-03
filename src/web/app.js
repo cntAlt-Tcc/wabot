@@ -135,6 +135,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
         layout: storageStatus.layout,
         maxBytes: storageStatus.maxBytes,
         limitError: storageStatus.limitError,
+        verifyError: storageStatus.verifyError,
         lastFlushAt: storageStatus.lastWriteAt || null,
         writes: storageStatus.writes
       },
@@ -230,6 +231,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
       urlForm: storageStatus.urlForm ?? null,
       maxBytes: storageStatus.maxBytes ?? null,
       limitError: storageStatus.limitError ?? null,
+      verifyError: storageStatus.verifyError ?? null,
       steps
     });
   });

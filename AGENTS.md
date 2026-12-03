@@ -34,9 +34,13 @@ porque o disco do Render é efêmero. Não existe banco local.
   final; e `ensureFolderTree()` cria a cadeia de pastas antes de gravar. Se o
   host recusar subpastas, `writeFile()` cai para o layout plano
   (`/wabot/auth_creds.json`) e `readFile()` procura nos dois layouts.
-  O GET devolve o texto dentro de `data.content` (ou só metadados com
-  `chunks`, e aí `textOf()` baixa por `/api/download/{path}`) — comparar a
-  resposta crua com o que foi gravado dá falso negativo.
+  O GET devolve o texto dentro de `data.content` — é o que o bot do Discord
+  (`cntAlt-Tcc/Anti-Raid`, que roda em produção com esta API) faz em
+  `parseJsonContent`: `value.content`, depois `value.data`. Comparar a
+  resposta crua com o que foi gravado dá falso negativo. Se vier só metadados
+  com `chunks`, `textOf()` baixa por `/api/download/{path}`.
+  A conferência pós-criação **não bloqueia** a gravação: se ela falhar, o
+  arquivo existe e o aviso vai para `storageStatus.verifyError`.
   `POST /api/storage/test` faz o round-trip completo (gravar, ler, atualizar,
   reler, apagar) e é a primeira coisa a rodar quando aparecer erro.
 - A API recusa arquivo grande com 413 (o `pre-key.json` do Baileys passa de

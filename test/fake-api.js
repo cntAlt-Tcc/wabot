@@ -52,6 +52,8 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     wrapRead: true,
     // GET devolve só metadados; o conteúdo sai por /api/download.
     metadataOnly: false,
+    // GET devolve um conteúdo que nunca bate com o gravado.
+    bogusRead: false,
     reads: 0,
     failures: 0,
     files,
@@ -187,7 +189,9 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
           send(200, { success: true, data: meta });
           return;
         }
-        send(200, { success: true, data: state.wrapRead ? { ...meta, content } : content });
+        const payload = state.wrapRead ? { ...meta, content } : content;
+        if (state.bogusRead) payload.content = 'conteudo antigo';
+        send(200, { success: true, data: payload });
         return;
       }
 
