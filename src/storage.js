@@ -18,7 +18,8 @@ const storageStatus = {
   urlForm: null,
   layout: 'pastas',
   maxBytes: null,
-  limitError: null
+  limitError: null,
+  verifyError: null
 };
 
 let token;
@@ -148,14 +149,23 @@ async function request(path, options = {}, retry = true) {
 
 const TEXT_FIELDS = ['content', 'text', 'body', 'data'];
 
-/** A API pode devolver o texto direto ou dentro de um objeto de metadados. */
-function contentOf(value) {
+/**
+ * A API responde `{content}` (é o que o bot do Discord, que já roda em
+ * produção com esta API, espera). Aceita também `{data}` e envelopes
+ * aninhados.
+ */
+function contentOf(value, depth = 0) {
   if (typeof value === 'string') return value;
-  if (value && typeof value === 'object') {
-    for (const field of TEXT_FIELDS) {
-      if (typeof value[field] === 'string') return value[field];
-    }
+  if (!value || typeof value !== 'object' || depth > 3) return null;
+
+  if (typeof value.content === 'string') return value.content;
+  if (typeof value.data === 'string') return value.data;
+
+  for (const field of TEXT_FIELDS) {
+    const nested = contentOf(value[field], depth + 1);
+    if (nested !== null) return nested;
   }
+
   return null;
 }
 
@@ -336,6 +346,7 @@ async function createAndVerify(path, content) {
       preferredForm = form;
       preferredBody = bodyPath === absolutePath(path) ? 0 : 1;
       storageStatus.urlForm = FORM_LABELS[form];
+      storageStatus.verifyError = null;
       return;
     }
   }
@@ -344,10 +355,9 @@ async function createAndVerify(path, content) {
   // de layout plano agir.
   if (!created) throw lastError;
 
-  throw new Error(
-    `Arquivo ${path} foi gravado mas não pôde ser lido de volta. ` +
-    'Apague a pasta do bot na API (ou troque CONFIG_STORAGE_ROOT) e pareie de novo.'
-  );
+  // O arquivo existe; a conferência falhou. Não perdemos a gravação por isso:
+  // registra o aviso e segue (o painel mostra o que a API devolveu).
+  storageStatus.verifyError = `gravado em ${path}, mas a leitura devolveu outro conteúdo`;
 }
 
 async function ensureFolder(path) {

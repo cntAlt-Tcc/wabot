@@ -227,3 +227,15 @@ test('baixa o arquivo quando o GET devolve só metadados', async () => {
     api.state.metadataOnly = false;
   }
 });
+
+test('gravação não falha quando a conferência não bate', async () => {
+  api.state.bogusRead = true;
+  const fresh = (await import('../src/storage.js?bogus=1')).default;
+  try {
+    await fresh.writeFile('conferencia.json', 'novo');
+    assert.ok(fresh.storageStatus.verifyError, 'deveria registrar o aviso de conferência');
+    assert.ok(api.files.has('/wabot/conferencia.json'), 'o arquivo existe mesmo assim');
+  } finally {
+    api.state.bogusRead = false;
+  }
+});
