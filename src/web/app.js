@@ -133,6 +133,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
         lastFolderError: storageStatus.lastFolderError,
         urlForm: storageStatus.urlForm ?? null,
         layout: storageStatus.layout,
+        maxBytes: storageStatus.maxBytes,
         lastFlushAt: storageStatus.lastWriteAt || null,
         writes: storageStatus.writes
       },
@@ -199,10 +200,13 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
     }
     await step('apagar', () => storage.deleteFile(file));
 
+    await step('medir limite', () => storage.detectLimit());
+
     response.json({
       ok: steps.every(item => item.ok),
       root: STORAGE_ROOT,
       urlForm: storageStatus.urlForm ?? null,
+      maxBytes: storageStatus.maxBytes ?? null,
       steps
     });
   });
