@@ -84,3 +84,29 @@ test('deleteFile devolve null quando o arquivo não existe', async () => {
   await storageModule.deleteFile('apagar.json');
   assert.equal(api.files.has('/wabot/apagar.json'), false);
 });
+
+test('grava e lê quando o host guarda o path exatamente como recebeu', async () => {
+  api.state.rawPaths = true;
+  const fresh = (await import('../src/storage.js?raw=1')).default;
+  try {
+    await fresh.writeFile('cru/teste.json', '{"a":1}');
+    assert.ok(api.files.has('/wabot/cru/teste.json'), 'chave deveria manter a barra inicial');
+    const document = await fresh.readJsonDocument('cru/teste.json', {});
+    assert.deepEqual(document, { a: 1 }, 'a leitura precisa achar o mesmo arquivo gravado');
+  } finally {
+    api.state.rawPaths = false;
+  }
+});
+
+test('cai para o layout plano quando o host não aceita subpastas', async () => {
+  api.state.noFolders = true;
+  const fresh = (await import('../src/storage.js?flat=1')).default;
+  try {
+    await fresh.writeFile('auth/creds.json', '{"registered":true}');
+    assert.ok(api.files.has('/wabot/auth_creds.json'), 'deveria gravar achatado na raiz');
+    const document = await fresh.readJsonDocument('auth/creds.json', {});
+    assert.deepEqual(document, { registered: true }, 'a leitura deve usar o mesmo layout');
+  } finally {
+    api.state.noFolders = false;
+  }
+});

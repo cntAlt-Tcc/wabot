@@ -1,4 +1,5 @@
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   isJidBroadcast,
@@ -32,6 +33,7 @@ let stopping = false;
 let reconnectAttempts = 0;
 let reconnectTimer = null;
 let handlersAttachedFor = null;
+let socketAlive = false;
 
 async function getAuth() {
   if (!auth) {
@@ -64,7 +66,8 @@ async function buildSocket() {
       keys: makeCacheableSignalKeyStore(state.keys, baileysLogger)
     },
     logger: baileysLogger,
-    browser: ['WaBot', 'Chrome', '1.0.0'],
+    // Um descritor fora do padrão faz o WhatsApp recusar o pareamento (401).
+    browser: Browsers.ubuntu('Chrome'),
     defaultQueryTimeoutMs: 60_000,
     connectTimeoutMs: 30_000,
     keepAliveIntervalMs: 25_000,
@@ -126,21 +129,37 @@ function handleConnectionUpdate(sock, update) {
   }
 
   if (connection === 'close') {
+    socketAlive = false;
     const statusCode = lastDisconnect?.error?.output?.statusCode;
     const reason = lastDisconnect?.error?.message || 'conexão encerrada';
 
     if (statusCode === DisconnectReason.loggedOut || statusCode === DisconnectReason.badSession) {
-      // Sessão inválida não se recupera reconectando: limpa e pede novo pareamento.
+      // Sessão inválida não se recupera reconectando. Descartar o socket e o
+      // estado em memória é obrigatório: sem isso o próximo pareamento reusa
+      // credenciais velhas e o WhatsApp devolve 401 de novo, em loop.
       const mensagem = statusCode === DisconnectReason.loggedOut
         ? 'Sessão encerrada no WhatsApp. Conecte o número novamente.'
         : 'Sessão inválida. Conecte o número novamente pelo painel.';
+      socket = null;
+      started = false;
+      handlersAttachedFor = null;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      const stale = auth;
+      auth = null;
+      authReady = null;
       setConnection('logged_out', new Error(mensagem));
       logger.warn(mensagem);
-      auth?.clear?.().catch(() => {});
+      stale?.clear?.().catch(() => {});
       return;
     }
 
     setConnection('reconnecting', new Error(reason));
+    // Grava as credenciais antes de reconectar: no 515 (pareamento concluído)
+    // o restart acontece em seguida e a sessão precisa estar salva.
+    auth?.flushNow?.().catch(error => logger.warn(`Falha ao gravar credenciais antes de reconectar: ${error.message}`));
     if (stopping) return;
 
     reconnectAttempts += 1;
@@ -167,12 +186,13 @@ function scheduleReconnect(delay) {
 }
 
 export async function startConnection() {
-  if (started && socket) return socket;
+  if (started && socket && (socketAlive || reconnectTimer)) return socket;
   stopping = false;
   started = true;
   setConnection('connecting');
   try {
     socket = await buildSocket();
+    socketAlive = true;
   } catch (error) {
     started = false;
     setConnection('closed', error);
@@ -197,9 +217,15 @@ export async function requestPairingCode(rawNumber) {
   const number = String(rawNumber || '').replace(/\D/g, '');
   if (number.length < 10) throw new Error('Número inválido. Use DDI + DDD + número, ex: 5511999999999');
 
-  if (!socket) await startConnection();
+  // Socket morto ou já registrado não serve para parear: precisa nascer outro.
+  if (!socket || !socketAlive) {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    await restartForQr();
+  }
 
-  // O socket já registrado não aceita pareamento: é preciso limpar e começar de novo.
   if (socket?.user || socket?.authState?.creds?.registered) {
     throw new Error('O bot já está conectado. Desconecte antes de parear outro número.');
   }
@@ -213,11 +239,18 @@ export async function requestPairingCode(rawNumber) {
 export async function logout() {
   stopping = true;
   const current = socket;
+  const wasAlive = socketAlive;
   socket = null;
+  socketAlive = false;
   handlersAttachedFor = null;
   started = false;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   try {
-    if (current) await current.logout();
+    // Em socket já fechado o logout só gera ruído de "Connection Closed".
+    if (current && wasAlive) await current.logout();
   } catch (error) {
     logger.warn(`Logout no WhatsApp falhou (seguindo com limpeza local): ${error.message}`);
   }
@@ -243,6 +276,7 @@ export async function stopConnection() {
   }
   const current = socket;
   socket = null;
+  socketAlive = false;
   handlersAttachedFor = null;
   started = false;
   try {

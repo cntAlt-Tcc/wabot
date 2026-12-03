@@ -104,10 +104,14 @@
 
     if (data.storage) {
       $('st-root').textContent = data.storage.root;
-      $('st-status').textContent = data.storage.lastError
-        ? `erro: ${data.storage.lastError}`
+      const problems = [data.storage.lastError, data.storage.lastFolderError].filter(Boolean);
+      $('st-status').textContent = problems.length
+        ? `erro: ${problems[0]}`
         : data.storage.ok ? 'ok' : 'verificando';
       $('st-last').textContent = data.storage.lastFlushAt ? ago(data.storage.lastFlushAt) : 'nenhuma ainda';
+      const form = data.storage.urlForm || 'detectando';
+      const layout = data.storage.layout === 'plano' ? 'layout plano' : 'pastas';
+      $('st-form').textContent = `${form} · ${layout}`;
     }
   }
 
@@ -218,6 +222,40 @@
       setFeedback('settings-feedback', `Erro: ${error.message}`, 'error');
     }
   });
+
+  $('storage-test').addEventListener('click', withBusy($('storage-test'), async () => {
+    const output = $('storage-output');
+    output.classList.remove('hidden');
+    output.textContent = 'Testando gravação, leitura e exclusão...';
+
+    try {
+      const response = await fetch('/api/storage/test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' }
+      });
+      if (response.status === 401) {
+        window.location.href = '/painel/login';
+        return;
+      }
+      const data = await response.json();
+      const lines = (data.steps || []).map(step => {
+        const icon = step.ok ? '✅' : '❌';
+        const raw = step.detail;
+        const text = raw === null || raw === undefined
+          ? ''
+          : typeof raw === 'string' ? raw : JSON.stringify(raw);
+        return `${icon} ${step.name} (${step.ms}ms)${text ? `\n     ${text}` : ''}`;
+      });
+      output.textContent = [
+        data.ok ? 'Armazenamento funcionando.' : 'O armazenamento falhou em algum passo:',
+        `Pasta: ${data.root || '-'} | Formato: ${data.urlForm || 'detectando'}`,
+        '',
+        ...lines
+      ].join('\n');
+    } catch (error) {
+      output.textContent = `❌ ${error.message}`;
+    }
+  }));
 
   $('logs-clear').addEventListener('click', () => {
     $('logs').innerHTML = '';

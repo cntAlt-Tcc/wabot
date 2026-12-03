@@ -6,7 +6,7 @@ import config from '../config.js';
 import logger from '../logger.js';
 import { getStatus, notePing } from '../runtime.js';
 import { readSettings, updateSettings } from '../settings.js';
-import { storageStatus, ROOT as STORAGE_ROOT } from '../storage.js';
+import storage, { storageStatus, ROOT as STORAGE_ROOT } from '../storage.js';
 import {
   requirePanelAuth,
   passwordMatches,
@@ -130,6 +130,9 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
         root: STORAGE_ROOT,
         ok: !storageStatus.lastError,
         lastError: storageStatus.lastError,
+        lastFolderError: storageStatus.lastFolderError,
+        urlForm: storageStatus.urlForm ?? null,
+        layout: storageStatus.layout,
         lastFlushAt: storageStatus.lastWriteAt || null,
         writes: storageStatus.writes
       },
@@ -160,6 +163,48 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
     });
 
     response.json({ ok: true, settings });
+  });
+
+  // Diagnóstico: grava, lê de volta e apaga um arquivo, mostrando cada passo.
+  app.post('/api/storage/test', auth, async (_request, response) => {
+    const steps = [];
+    const file = `diagnostics/teste-${Date.now()}.json`;
+    const payload = JSON.stringify({ ok: true, at: new Date().toISOString() });
+
+    const step = async (name, fn) => {
+      const started = Date.now();
+      try {
+        const detail = await fn();
+        steps.push({ name, ok: true, ms: Date.now() - started, detail: detail ?? null });
+        return true;
+      } catch (error) {
+        steps.push({ name, ok: false, ms: Date.now() - started, detail: error.message });
+        return false;
+      }
+    };
+
+    await step('gravar', () => storage.writeFile(file, payload));
+    let readBack = null;
+    const readOk = await step('ler de volta', async () => {
+      readBack = await storage.readFile(file);
+      return 'conteúdo recebido';
+    });
+    if (readOk) {
+      steps.push({
+        name: 'conteúdo confere',
+        ok: readBack === payload,
+        ms: 0,
+        detail: readBack === payload ? 'igual ao gravado' : 'conteúdo diferente do gravado'
+      });
+    }
+    await step('apagar', () => storage.deleteFile(file));
+
+    response.json({
+      ok: steps.every(item => item.ok),
+      root: STORAGE_ROOT,
+      urlForm: storageStatus.urlForm ?? null,
+      steps
+    });
   });
 
   app.post('/api/connect/pairing', auth, async (request, response) => {

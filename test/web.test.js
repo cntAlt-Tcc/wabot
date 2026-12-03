@@ -158,6 +158,18 @@ test('/on chama a inicialização e conta o keep-alive', async () => {
   assert.ok(runtime.getStatus().keepAlive.pings > before);
 });
 
+test('POST /api/storage/test faz o round-trip de gravar, ler e apagar', async () => {
+  const { cookie } = await login();
+  const response = await postJson('/api/storage/test', {}, cookie);
+  assert.equal(response.status, 200);
+
+  const body = await response.json();
+  assert.equal(body.ok, true, JSON.stringify(body.steps));
+  assert.equal(body.root, '/wabot');
+  assert.deepEqual(body.steps.map(step => step.name), ['gravar', 'ler de volta', 'conteúdo confere', 'apagar']);
+  assert.ok(body.steps.every(step => step.ok));
+});
+
 test('pareamento recusa número inválido antes de abrir o socket', async () => {
   const { cookie } = await login();
   const response = await postJson('/api/connect/pairing', { number: '123' }, cookie);

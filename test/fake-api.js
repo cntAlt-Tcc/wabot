@@ -38,6 +38,11 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     expireNextRequest: false,
     // Simula hosts que só entendem uma das formas de URL do arquivo.
     rejectForm: null,
+    // Simula um host que grava a chave exatamente como recebeu (sem normalizar
+    // a barra inicial) — era o caso que gerava 404 em toda gravação.
+    rawPaths: false,
+    // Simula um host que não aceita criar/usar subpastas.
+    noFolders: false,
     reads: 0,
     failures: 0,
     files,
@@ -78,8 +83,12 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     }
 
     if (url.pathname === '/api/folders/' && request.method === 'POST') {
+      if (state.noFolders) {
+        send(404, { success: false, error: 'pastas desabilitadas' });
+        return;
+      }
       const body = await readBody(request);
-      const path = normalizePath(body.path);
+      const path = state.rawPaths ? body.path : normalizePath(body.path);
       if (folders.has(path)) {
         send(400, { success: false, error: 'caminho já existe' });
         return;
@@ -90,7 +99,8 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     }
 
     if (url.pathname.startsWith('/api/folders/') && request.method === 'GET') {
-      const folder = normalizePath(url.pathname.slice('/api/folders/'.length)).replace(/^\//, '');
+      const rawFolder = decodeURIComponent(url.pathname.slice('/api/folders/'.length));
+      const folder = (state.rawPaths ? rawFolder : normalizePath(rawFolder)).replace(/^\//, '');
       const prefix = `/${folder}/`;
       const items = [...files.keys()].filter(path => path.startsWith(prefix)).map(path => ({ name: path.slice(prefix.length), type: 'file' }));
       send(200, { success: true, data: items });
@@ -105,7 +115,11 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
         send(500, { success: false, error: 'falha simulada' });
         return;
       }
-      const path = normalizePath(body.path);
+      const path = state.rawPaths ? body.path : normalizePath(body.path);
+      if (state.noFolders && path.split('/').filter(Boolean).length > 2) {
+        send(404, { success: false, error: 'subpastas desabilitadas' });
+        return;
+      }
       if (files.has(path)) {
         send(400, { success: false, error: 'arquivo já existe' });
         return;
@@ -123,7 +137,11 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
         send(404, { success: false, error: 'arquivo não encontrado' });
         return;
       }
-      const path = normalizePath(raw);
+      const path = state.rawPaths ? decodeURIComponent(raw) : normalizePath(raw);
+      if (state.noFolders && path.split('/').filter(Boolean).length > 2) {
+        send(404, { success: false, error: 'subpastas desabilitadas' });
+        return;
+      }
 
       if (request.method === 'GET') {
         if (!files.has(path)) {

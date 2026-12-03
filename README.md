@@ -132,6 +132,18 @@ npm test
 
 Os testes sobem uma **API apifile falsa** em memória (`test/fake-api.js`) e exercitam o cliente de armazenamento, o estado de autenticação remoto, o roteador de comandos, o carregamento dos comandos e as rotas do painel (login, status, configurações, logs, keep-alive).
 
+## Se o armazenamento reclamar (erro 404)
+
+Abra o painel e clique em **Testar armazenamento** no cartão *Armazenamento (apifile)*. Ele grava, lê de volta, compara e apaga um arquivo, mostrando o passo que falhou e a URL usada.
+
+O cliente já se adapta sozinho às variações da API:
+
+- tenta a URL do arquivo na forma absoluta (`/api/files/%2Fwabot%2F...`) e, se der 404, na forma relativa (`/api/files/wabot/...`);
+- tenta criar arquivo/pasta nas rotas com e sem barra final;
+- se a API recusar subpastas, passa a gravar tudo achatado em `/wabot` (`auth_creds.json`, `config.json`, ...), e a linha *Formato de URL* do painel mostra `layout plano`.
+
+Se o teste falhar em todos os passos, o problema é credencial ou permissão da API, não o bot: confira `CONFIG_STORAGE_USERNAME`, `CONFIG_STORAGE_PASSWORD` e se o usuário consegue criar arquivos em `/wabot` pelo site da apifile.
+
 ## Limites e avisos
 
 - **Render free hiberna**: use o ping em `/on`. Sem isso, não fica 24/7.

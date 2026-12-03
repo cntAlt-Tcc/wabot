@@ -23,11 +23,17 @@ porque o disco do Render é efêmero. Não existe banco local.
   (`CONFIG_STORAGE_TIMEOUT_MS`), retry de GET e renovação em 401. `login()` é
   single-flight: sem isso o boot dispara dezenas de logins e todos estouram
   juntos num host frio. **Nunca** chame `fetch` para a API fora daqui.
-  Detalhes do contrato: o POST de criação manda `path` com barra inicial, mas
-  a doc de GET/PUT/DELETE mostra `documentos/notas.txt` — por isso
-  `fileOperation()` tenta a URL com barras reais e, em 404/405, a forma
-  totalmente codificada. `ensureFolderTree()` cria a cadeia de pastas
-  (`/wabot`, `/wabot/auth`, `/wabot/auth/keys`) antes de gravar.
+  Contrato: a doc cria arquivo com `path: "/documentos/notas.txt"` (barra
+  inicial) mas lê com `GET /api/files/documentos/notas.txt`. Se o host não
+  normalizar as duas formas, gravar e ler caem em chaves diferentes e toda
+  escrita falha com 404 (aconteceu em produção). Por isso `fileOperation()`
+  tenta a forma absoluta codificada e depois a relativa, lembrando qual
+  funcionou; `createFile()` e `ensureFolder()` tentam as rotas com e sem barra
+  final; e `ensureFolderTree()` cria a cadeia de pastas antes de gravar. Se o
+  host recusar subpastas, `writeFile()` cai para o layout plano
+  (`/wabot/auth_creds.json`) e `readFile()` procura nos dois layouts.
+  `POST /api/storage/test` faz o round-trip completo e é a primeira coisa a
+  rodar quando aparecer erro de armazenamento.
 - `src/remote-auth-state.js` — `AuthenticationState` do Baileys persistido na
   API. Credenciais em `auth/creds.json`; chaves agrupadas por categoria em
   `auth/keys/<tipo>.json`. Gravações são agrupadas (debounce) porque o
