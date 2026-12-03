@@ -1,0 +1,182 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+
+function makeToken() {
+  const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+  return `${payload}.assinatura`;
+}
+
+function normalizePath(value) {
+  return `/${decodeURIComponent(String(value || '')).replace(/^\/+/, '')}`;
+}
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    request.on('data', chunk => { raw += chunk; });
+    request.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+    request.on('error', reject);
+  });
+}
+
+/**
+ * Emula os endpoints da API apifile usados pelo bot, para os testes rodarem
+ * sem tocar no host real.
+ */
+export async function startFakeApi({ username = 'teste', password = 'senha-teste', delayMs = 0 } = {}) {
+  const files = new Map();
+  const folders = new Set(['/']);
+  const state = {
+    logins: 0,
+    writes: 0,
+    expireNextRequest: false,
+    // Simula hosts que só entendem uma das formas de URL do arquivo.
+    rejectForm: null,
+    reads: 0,
+    failures: 0,
+    files,
+    folders,
+    failNextWrites: 0
+  };
+
+  const server = http.createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    const send = (status, payload) => {
+      const body = JSON.stringify(payload);
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(body);
+    };
+
+    if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs));
+
+    if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+      const body = await readBody(request);
+      state.logins += 1;
+      if (body.username === username && body.password === password) {
+        send(200, { success: true, data: { token: makeToken() } });
+      } else {
+        send(401, { success: false, error: 'credenciais inválidas' });
+      }
+      return;
+    }
+
+    const auth = request.headers.authorization || '';
+    if (state.expireNextRequest) {
+      state.expireNextRequest = false;
+      send(401, { success: false, error: 'token expirado' });
+      return;
+    }
+    if (!auth.startsWith('Bearer ') || !auth.slice(7).includes('.')) {
+      send(401, { success: false, error: 'não autorizado' });
+      return;
+    }
+
+    if (url.pathname === '/api/folders/' && request.method === 'POST') {
+      const body = await readBody(request);
+      const path = normalizePath(body.path);
+      if (folders.has(path)) {
+        send(400, { success: false, error: 'caminho já existe' });
+        return;
+      }
+      folders.add(path);
+      send(201, { success: true, data: { path } });
+      return;
+    }
+
+    if (url.pathname.startsWith('/api/folders/') && request.method === 'GET') {
+      const folder = normalizePath(url.pathname.slice('/api/folders/'.length)).replace(/^\//, '');
+      const prefix = `/${folder}/`;
+      const items = [...files.keys()].filter(path => path.startsWith(prefix)).map(path => ({ name: path.slice(prefix.length), type: 'file' }));
+      send(200, { success: true, data: items });
+      return;
+    }
+
+    if (url.pathname === '/api/files/' && request.method === 'POST') {
+      const body = await readBody(request);
+      if (state.failNextWrites > 0) {
+        state.failNextWrites -= 1;
+        state.failures += 1;
+        send(500, { success: false, error: 'falha simulada' });
+        return;
+      }
+      const path = normalizePath(body.path);
+      if (files.has(path)) {
+        send(400, { success: false, error: 'arquivo já existe' });
+        return;
+      }
+      files.set(path, body.content);
+      state.writes += 1;
+      send(201, { success: true, data: { path } });
+      return;
+    }
+
+    if (url.pathname.startsWith('/api/files/')) {
+      const raw = url.pathname.slice('/api/files/'.length);
+      const isEncodedForm = /%2f/i.test(raw);
+      if ((state.rejectForm === 'plain' && !isEncodedForm) || (state.rejectForm === 'encoded' && isEncodedForm)) {
+        send(404, { success: false, error: 'arquivo não encontrado' });
+        return;
+      }
+      const path = normalizePath(raw);
+
+      if (request.method === 'GET') {
+        if (!files.has(path)) {
+          send(404, { success: false, error: 'arquivo não encontrado' });
+          return;
+        }
+        state.reads += 1;
+        send(200, { success: true, data: files.get(path) });
+        return;
+      }
+
+      if (request.method === 'PUT') {
+        if (!files.has(path)) {
+          send(404, { success: false, error: 'arquivo não encontrado' });
+          return;
+        }
+        if (state.failNextWrites > 0) {
+          state.failNextWrites -= 1;
+          state.failures += 1;
+          send(500, { success: false, error: 'falha simulada' });
+          return;
+        }
+        const body = await readBody(request);
+        files.set(path, body.content);
+        state.writes += 1;
+        send(200, { success: true, data: { path } });
+        return;
+      }
+
+      if (request.method === 'DELETE') {
+        if (!files.delete(path)) {
+          send(404, { success: false, error: 'arquivo não encontrado' });
+          return;
+        }
+        send(200, { success: true });
+        return;
+      }
+    }
+
+    send(404, { success: false, error: 'rota desconhecida' });
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  return {
+    url: `http://127.0.0.1:${port}`,
+    state,
+    files,
+    folders,
+    close: () => new Promise(resolve => server.close(resolve))
+  };
+}
+
+export { makeToken };
+export default startFakeApi;

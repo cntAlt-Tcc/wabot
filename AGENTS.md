@@ -1,0 +1,94 @@
+# AGENTS.md
+
+## Projeto
+
+Bot de WhatsApp (Baileys 7, ESM) que roda como processo longo no **Render free**.
+Um único processo Express serve o painel web e mantém o socket do WhatsApp.
+**Todo** estado persistente vive na API apifile (Telegram por baixo) em `/wabot`,
+porque o disco do Render é efêmero. Não existe banco local.
+
+## Comandos
+
+- `npm start` — sobe `src/index.js` (Express + socket do WhatsApp).
+- `npm test` — suíte `node --test` com uma API apifile falsa (`test/fake-api.js`).
+- `node --check src/<arquivo>.js` — checagem de sintaxe rápida.
+
+## Arquitetura
+
+- `src/index.js` — entrada: valida env, sobe o servidor, inicia os serviços,
+  trata `SIGTERM`/`SIGINT` gravando tudo antes de sair.
+- `src/config.js` — env + defaults. `validateConfig()` falha rápido se faltar
+  credencial de armazenamento ou senha do painel.
+- `src/storage.js` — cliente da apifile. `request()` centraliza timeout
+  (`CONFIG_STORAGE_TIMEOUT_MS`), retry de GET e renovação em 401. `login()` é
+  single-flight: sem isso o boot dispara dezenas de logins e todos estouram
+  juntos num host frio. **Nunca** chame `fetch` para a API fora daqui.
+  Detalhes do contrato: o POST de criação manda `path` com barra inicial, mas
+  a doc de GET/PUT/DELETE mostra `documentos/notas.txt` — por isso
+  `fileOperation()` tenta a URL com barras reais e, em 404/405, a forma
+  totalmente codificada. `ensureFolderTree()` cria a cadeia de pastas
+  (`/wabot`, `/wabot/auth`, `/wabot/auth/keys`) antes de gravar.
+- `src/remote-auth-state.js` — `AuthenticationState` do Baileys persistido na
+  API. Credenciais em `auth/creds.json`; chaves agrupadas por categoria em
+  `auth/keys/<tipo>.json`. Gravações são agrupadas (debounce) porque o
+  `keys.set` do Baileys dispara dezenas de vezes por lote; falha mantém o
+  documento sujo e repete com backoff. `flushNow()` é usado no SIGTERM, ao
+  abrir conexão e no `clear()`.
+- `src/connection.js` — ciclo do socket: `startConnection`, reconexão com
+  backoff, `requestPairingCode`, `restartForQr`, `logout`, `stopConnection`.
+  Um socket antigo pode continuar emitindo eventos; `handleConnectionUpdate`
+  ignora tudo que não venha do socket atual. `loggedOut` limpa a sessão e
+  **não** reconecta (precisa parear de novo pelo painel).
+- `src/handler.js` — pipeline de `messages.upsert`: filtra status/broadcast,
+  desembrulha ephemeral/viewOnce, extrai texto, resolve remetente, aplica
+  regras do grupo (mute, anti-link, somente admins), trata AFK e chama o
+  roteador. `group-participants.update` dispara boas-vindas.
+- `src/commands.js` — carrega `src/commands/<escopo>/*.js`. **O escopo vem da
+  pasta** (`member`, `admin`, `owner`) e é aplicado pelo roteador; o comando
+  não repete a checagem. Aliases duplicados são erro de carregamento.
+- `src/dispatch.js` — parsing de prefixo, `checkPermission` e execução, com
+  erro do handler virando resposta amigável.
+- `src/utils/document.js` — `createDocument(name, defaults)`: cache em memória,
+  escrita serializada em background, retry com backoff, `flushAllDocuments()`
+  para o shutdown. **Toda** persistência passa por aqui (ou pelo
+  `remote-auth-state`).
+- `src/web/app.js` — rotas: `/`, `/on` (keep-alive + start), `/painel`,
+  `/painel/login`, `/painel/logout`, `/api/status`, `/api/logs`,
+  `/api/settings`, `/api/connect/pairing`, `/api/connect/qr`,
+  `/api/disconnect`. Tudo exceto login/health exige cookie assinado.
+- `src/web/auth.js` — cookie HMAC (`exp.assinatura`), comparação de senha em
+  tempo constante, rate limit de login por IP em memória.
+- `src/web/public/` — CSS e JS do painel (polling de status/logs a cada 2–3s).
+
+## Convenções
+
+- pt-BR em tudo que o usuário vê (mensagens, painel, docs).
+- Sem comentários que repetem o código. Comente só invariantes não óbvias
+  (timeouts, single-flight, debounce, guardas de socket).
+- IDs de comando são o nome do arquivo; `commands` são aliases.
+- Estado persistido é JSON puro (sem classes), para sobreviver ao round-trip
+  do arquivo de texto.
+- Segredos só em variáveis de ambiente. Nunca commitar `.env`.
+
+## Armadilhas conhecidas
+
+- **Não** usar `fs` para estado: o disco do Render é temporário.
+- **Não** usar `useMultiFileAuthState`: a sessão sumiria a cada deploy.
+- Um `creds.update` só acontece depois do pareamento/uso; por isso o flush de
+  credenciais também é forçado ao abrir conexão.
+- `GET /api/files/...` inexistente devolve 404 — é o caso normal de documento
+  novo e **não** deve marcar o armazenamento como com erro.
+- O QR do WhatsApp só existe enquanto o processo está de pé. Se o Render
+  dormir, um novo QR é gerado no próximo boot.
+- O plano free hiberna sem tráfego HTTP: o cron externo em `/on` é o que
+  mantém o bot 24/7.
+
+## Testes
+
+- `test/fake-api.js` emula login, pastas e arquivos (incluindo PUT 404 e
+  expiração de token). Os testes de armazenamento usam HTTP real contra ele.
+- `test/remote-auth-state.test.js` usa um storage em memória injetado.
+- `test/web.test.js` sobe o app real em porta efêmera e valida login, cookie,
+  status, configurações, logs, `/on` e validação de entrada.
+- Ao criar um comando novo, `test/commands.test.js` já cobre o carregamento e
+  a unicidade dos aliases.

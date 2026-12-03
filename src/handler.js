@@ -1,0 +1,233 @@
+import { loadCommands } from './commands.js';
+import { dispatchCommand } from './dispatch.js';
+import { readSettings } from './settings.js';
+import { createGroupDocument } from './utils/document.js';
+import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
+import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
+import { countMessage, countCommand } from './runtime.js';
+import logger from './logger.js';
+import { extractText, isIgnorableContent, contextInfo } from './utils/message.js';
+import { getAfk, clearAfk } from './utils/afk.js';
+
+const GROUP_CACHE_TTL_MS = 60_000;
+const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
+
+const groupCache = new Map();
+const groupDocs = new Map();
+let registryPromise;
+
+function getRegistry() {
+  if (!registryPromise) registryPromise = loadCommands();
+  return registryPromise;
+}
+
+function groupDocument(jid) {
+  if (!groupDocs.has(jid)) {
+    if (groupDocs.size > 500) groupDocs.delete(groupDocs.keys().next().value);
+    groupDocs.set(jid, createGroupDocument(jid));
+  }
+  return groupDocs.get(jid);
+}
+
+async function getGroupMetadata(sock, jid) {
+  const cached = groupCache.get(jid);
+  if (cached && Date.now() - cached.at < GROUP_CACHE_TTL_MS) return cached.data;
+  try {
+    const data = await sock.groupMetadata(jid);
+    groupCache.set(jid, { data, at: Date.now() });
+    return data;
+  } catch {
+    return cached?.data || null;
+  }
+}
+
+function invalidateGroupMetadata(jid) {
+  groupCache.delete(jid);
+}
+
+async function enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, doc }) {
+  if (isAdmin || isOwner) return false;
+  const settings = await doc.read();
+
+  if (settings.muted && settings.muted[identities.number]) {
+    await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
+    return true;
+  }
+
+  if (settings.antilink && text && LINK_PATTERN.test(text)) {
+    await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
+    await sock.sendMessage(jid, {
+      text: `🔗 @${identities.number} links não são permitidos neste grupo.`,
+      mentions: [identities.jid]
+    }).catch(() => {});
+    return true;
+  }
+
+  if (settings.onlyAdmins) {
+    await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
+    return true;
+  }
+
+  return false;
+}
+
+function buildContext({ sock, message, jid, isGroup, identities, metadata, settings, registry, text, pushName, isAdmin, isOwner }) {
+  const send = (content, options = {}) => {
+    countMessage('out');
+    return sock.sendMessage(jid, content, options);
+  };
+
+  return {
+    socket: sock,
+    message,
+    jid,
+    isGroup,
+    isAdmin,
+    isOwner,
+    isBotAdmin: isGroup ? isBotAdmin(metadata, sock.user?.id) : false,
+    groupMetadata: metadata,
+    groupDoc: isGroup ? groupDocument(jid) : null,
+    sender: identities,
+    pushName: pushName || '',
+    text,
+    settings,
+    registry,
+    prefix: settings.prefix,
+    send,
+    reply: (content, options = {}) => send(typeof content === 'string' ? { text: content } : content, { quoted: message, ...options }),
+    react: emoji => sock.sendMessage(jid, { react: { text: emoji, key: message.key } }).catch(() => {})
+  };
+}
+
+
+async function handleAfk({ sock, message, jid, isGroup, identities, text, settings }) {
+  const mine = await getAfk(identities.number);
+  if (mine) {
+    await clearAfk(identities.number);
+    const isCommand = text.trim().startsWith(settings.prefix);
+    if (!isCommand) {
+      await sock.sendMessage(jid, { text: `👋 Que bom te ver de volta, @${identities.number}!` , mentions: [identities.jid] }).catch(() => {});
+    }
+  }
+
+  if (!isGroup) return;
+  const mentioned = contextInfo(message).mentionedJid || [];
+  for (const target of mentioned) {
+    const afk = await getAfk(jidNumber(target));
+    if (afk) {
+      await sock.sendMessage(jid, {
+        text: `💤 @${jidNumber(target)} está ausente desde ${new Date(afk.since).toLocaleString('pt-BR')}\n📝 ${afk.reason}`,
+        mentions: [target]
+      }).catch(() => {});
+    }
+  }
+}
+
+async function handleMessage(sock, message) {
+  const key = message?.key;
+  if (!key?.remoteJid) return;
+
+  const jid = key.remoteJid;
+  if (isJidGroupBroadcast(jid)) return;
+
+  if (isIgnorableContent(message)) return;
+
+  const text = extractText(message);
+  const settings = await readSettings();
+  if (key.fromMe && !settings.selfMode) return;
+
+  if (settings.readMessages) {
+    sock.readMessages([key]).catch(() => {});
+  }
+
+  countMessage('in');
+
+  const isGroup = isGroupJid(jid);
+  const identities = resolveSender(message);
+  const metadata = isGroup ? await getGroupMetadata(sock, jid) : null;
+  const isAdmin = isGroup ? isGroupAdmin(metadata, identities) : false;
+  const isOwner = checkOwner(settings, identities);
+
+  if (isGroup) {
+    const doc = groupDocument(jid);
+    const blocked = await enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, doc });
+    if (blocked) return;
+  }
+
+  // Mídia sem texto também precisa passar pelas regras (mute/somente admins),
+  // mas não é comando.
+  if (!text) return;
+
+  await handleAfk({ sock, message, jid, isGroup, identities, text, settings });
+
+  const registry = await getRegistry();
+  const context = buildContext({
+    sock, message, jid, isGroup, identities, metadata, settings, registry,
+    text, pushName: message.pushName, isAdmin, isOwner
+  });
+
+  const result = await dispatchCommand({ text, registry, context, logger });
+  if (result) {
+    countCommand();
+  }
+}
+
+function isJidGroupBroadcast(jid) {
+  return jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter');
+}
+
+async function handleParticipants(sock, update) {
+  const { id: jid, participants, action } = update || {};
+  if (!jid || !participants?.length) return;
+  invalidateGroupMetadata(jid);
+
+  if (action !== 'add') return;
+
+  const doc = groupDocument(jid);
+  const settings = await doc.read();
+  if (!settings.welcome) return;
+
+  const metadata = await getGroupMetadata(sock, jid);
+  const groupName = metadata?.subject || 'grupo';
+
+  for (const participant of participants) {
+    const jidParticipant = typeof participant === 'string' ? participant : participant.id;
+    const number = jidNumber(jidParticipant);
+    const template = settings.welcomeText || '👋 Seja bem-vindo(a), @{numero}!';
+    const text = template
+      .replaceAll('{numero}', number)
+      .replaceAll('{grupo}', groupName)
+      .replaceAll('{nome}', number);
+    await sock.sendMessage(jid, { text, mentions: [jidParticipant] }).catch(() => {});
+  }
+}
+
+export function attachHandlers(sock, { logger }) {
+  sock.ev.on('messages.upsert', async event => {
+    if (event.type !== 'notify' && event.type !== 'append') return;
+    for (const message of event.messages) {
+      try {
+        await handleMessage(sock, message);
+      } catch (error) {
+        logger.error(`Erro ao processar mensagem: ${error.message}`);
+      }
+    }
+  });
+
+  sock.ev.on('group-participants.update', async update => {
+    try {
+      await handleParticipants(sock, update);
+    } catch (error) {
+      logger.error(`Erro no evento de participantes: ${error.message}`);
+    }
+  });
+
+  sock.ev.on('groups.update', updates => {
+    for (const update of updates || []) {
+      if (update?.id) invalidateGroupMetadata(update.id);
+    }
+  });
+}
+
+export { handleMessage, groupDocument, invalidateGroupMetadata };
+export default attachHandlers;

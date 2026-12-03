@@ -1,0 +1,22 @@
+{
+  "name": "wabot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bot de WhatsApp para hospedagem gratuita (Render), com estado 100% persistido na API apifile.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.8.0"
+  },
+  "dependencies": {
+    "baileys": "7.0.0",
+    "dotenv": "^18.0.9",
+    "express": "^5.1.0",
+    "pino": "^10.3.1",
+    "qrcode": "^1.5.4"
+  }
+}

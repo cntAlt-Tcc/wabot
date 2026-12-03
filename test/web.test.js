@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startFakeApi } from './fake-api.js';
+
+const api = await startFakeApi();
+process.env.CONFIG_STORAGE_API_URL = api.url;
+process.env.CONFIG_STORAGE_USERNAME = 'teste';
+process.env.CONFIG_STORAGE_PASSWORD = 'senha-teste';
+process.env.CONFIG_PANEL_PASSWORD = 'senha-do-painel';
+process.env.CONFIG_SESSION_SECRET = 'segredo-de-teste';
+process.env.CONFIG_OWNER_NUMBER = '5511999999999';
+
+const { createApp } = await import('../src/web/app.js');
+const settings = await import('../src/settings.js');
+const runtime = await import('../src/runtime.js');
+
+let startedCount = 0;
+const app = createApp({ ensureStarted: async () => { startedCount += 1; } });
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+test.after(async () => {
+  await new Promise(resolve => server.close(resolve));
+  await api.close();
+});
+
+async function login(password = 'senha-do-painel') {
+  const response = await fetch(`${base}/painel/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ password }),
+    redirect: 'manual'
+  });
+  const setCookie = response.headers.get('set-cookie') || '';
+  return { response, cookie: setCookie.split(';')[0] };
+}
+
+async function get(path, cookie) {
+  return fetch(`${base}${path}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' });
+}
+
+async function postJson(path, body, cookie) {
+  return fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+    redirect: 'manual'
+  });
+}
+
+test('/painel sem sessão redireciona para o login', async () => {
+  const response = await get('/painel');
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/painel/login');
+});
+
+test('/api/status sem sessão responde 401', async () => {
+  const response = await get('/api/status');
+  assert.equal(response.status, 401);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+});
+
+test('página de login é servida', async () => {
+  const response = await get('/painel/login');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Painel do WaBot/);
+  assert.match(html, /type="password"/);
+});
+
+test('senha errada não cria sessão', async () => {
+  const { response, cookie } = await login('senha-errada');
+  assert.equal(response.status, 401);
+  assert.equal(cookie, '');
+});
+
+test('senha certa cria cookie e libera o painel', async () => {
+  const { response, cookie } = await login();
+  assert.equal(response.status, 302);
+  assert.match(cookie, /^wabot_session=/);
+
+  const panel = await get('/painel', cookie);
+  assert.equal(panel.status, 200);
+  const html = await panel.text();
+  assert.match(html, /Conectar número/);
+  assert.match(html, /Configurações/);
+  assert.match(html, /Logs/);
+  assert.match(html, /Armazenamento/);
+});
+
+test('/api/status devolve status, configurações e armazenamento', async () => {
+  const { cookie } = await login();
+  const response = await get('/api/status', cookie);
+  assert.equal(response.status, 200);
+
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(typeof body.status.uptimeSeconds, 'number');
+  assert.equal(body.settings.prefix, '/');
+  assert.equal(body.settings.botName, 'WaBot');
+  assert.ok(body.settings.ownerNumbers.includes('5511999999999'));
+  assert.equal(body.storage.root, '/wabot');
+});
+
+test('POST /api/settings grava e reflete no /api/status', async () => {
+  const { cookie } = await login();
+  const response = await postJson('/api/settings', {
+    botName: 'Bot de Teste',
+    prefix: '!',
+    ownerNumbers: ['5511988888888'],
+    selfMode: true,
+    readMessages: true
+  }, cookie);
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.settings.botName, 'Bot de Teste');
+  assert.equal(body.settings.prefix, '!');
+  assert.equal(body.settings.selfMode, true);
+
+  await settings.flushSettings();
+  assert.ok(api.files.has('/wabot/config.json'), 'config.json deveria estar na pasta remota');
+  const stored = JSON.parse(api.files.get('/wabot/config.json'));
+  assert.equal(stored.botName, 'Bot de Teste');
+  assert.deepEqual(stored.ownerNumbers, ['5511988888888']);
+
+  const status = await (await get('/api/status', cookie)).json();
+  assert.equal(status.settings.prefix, '!');
+});
+
+test('prefixo com mais de 3 caracteres é recusado', async () => {
+  const { cookie } = await login();
+  const response = await postJson('/api/settings', { prefix: '....' }, cookie);
+  assert.equal(response.status, 400);
+});
+
+test('/api/logs devolve apenas linhas novas', async () => {
+  const { cookie } = await login();
+  const first = await (await get('/api/logs?since=0', cookie)).json();
+  assert.equal(first.ok, true);
+  assert.ok(Array.isArray(first.lines));
+
+  const lastAt = first.lines.length ? first.lines[first.lines.length - 1].at : Date.now();
+  const second = await (await get('/api/logs?since=' + lastAt, cookie)).json();
+  assert.equal(second.ok, true);
+  assert.ok(second.lines.every(line => line.at > lastAt));
+});
+
+test('/on chama a inicialização e conta o keep-alive', async () => {
+  const before = runtime.getStatus().keepAlive.pings;
+  const response = await fetch(`${base}/on`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(startedCount, 1);
+  assert.ok(runtime.getStatus().keepAlive.pings > before);
+});
+
+test('pareamento recusa número inválido antes de abrir o socket', async () => {
+  const { cookie } = await login();
+  const response = await postJson('/api/connect/pairing', { number: '123' }, cookie);
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.match(body.error, /DDI/);
+});
+
+test('logout limpa a sessão', async () => {
+  const { cookie } = await login();
+  const response = await fetch(`${base}/painel/logout`, {
+    method: 'POST',
+    headers: { cookie },
+    redirect: 'manual'
+  });
+  assert.equal(response.status, 302);
+  assert.match(response.headers.get('set-cookie'), /Max-Age=0/);
+});

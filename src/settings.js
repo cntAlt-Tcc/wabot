@@ -1,0 +1,74 @@
+import config, { onlyDigits } from './config.js';
+import { createDocument } from './utils/document.js';
+import logger from './logger.js';
+
+const document = createDocument('config.json', () => ({
+  botName: config.defaults.botName,
+  prefix: config.defaults.prefix,
+  ownerNumbers: config.defaults.ownerNumber ? [config.defaults.ownerNumber] : [],
+  ownerLids: [],
+  selfMode: false,
+  readMessages: false,
+  createdAt: new Date().toISOString()
+}));
+
+function normalizeNumber(value) {
+  return onlyDigits(value);
+}
+
+function normalizeList(list) {
+  return [...new Set((list || []).map(normalizeNumber).filter(Boolean))];
+}
+
+async function readSettings() {
+  const stored = await document.read();
+  return {
+    botName: stored.botName || config.defaults.botName,
+    prefix: stored.prefix || config.defaults.prefix,
+    // O dono definido no ambiente (.env) sempre conta, mesmo que o painel mude a lista.
+    ownerNumbers: normalizeList([...(stored.ownerNumbers || []), config.defaults.ownerNumber]),
+    ownerLids: normalizeList(stored.ownerLids),
+    selfMode: Boolean(stored.selfMode),
+    readMessages: Boolean(stored.readMessages),
+    createdAt: stored.createdAt
+  };
+}
+
+async function updateSettings(mutator) {
+  const result = await document.update(current => {
+    const merged = {
+      botName: current.botName || config.defaults.botName,
+      prefix: current.prefix || config.defaults.prefix,
+      ownerNumbers: normalizeList(current.ownerNumbers),
+      ownerLids: normalizeList(current.ownerLids),
+      selfMode: Boolean(current.selfMode),
+      readMessages: Boolean(current.readMessages),
+      createdAt: current.createdAt || new Date().toISOString()
+    };
+    const output = mutator(merged) || merged;
+    Object.assign(current, {
+      botName: output.botName,
+      prefix: output.prefix,
+      ownerNumbers: normalizeList(output.ownerNumbers),
+      ownerLids: normalizeList(output.ownerLids),
+      selfMode: Boolean(output.selfMode),
+      readMessages: Boolean(output.readMessages),
+      createdAt: output.createdAt,
+      updatedAt: new Date().toISOString()
+    });
+  });
+  logger.info(`Configuração atualizada: prefix="${result.prefix}" donos=${result.ownerNumbers.join(',') || 'nenhum'}`);
+  return result;
+}
+
+async function isOwner(number) {
+  const settings = await readSettings();
+  return settings.ownerNumbers.includes(normalizeNumber(number));
+}
+
+async function flushSettings() {
+  return document.flush();
+}
+
+export { readSettings, updateSettings, isOwner, normalizeNumber, normalizeList, flushSettings };
+export default { readSettings, updateSettings, isOwner };

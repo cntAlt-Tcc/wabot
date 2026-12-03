@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: wabot
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /on
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22.12.0"
+      - key: CONFIG_STORAGE_API_URL
+        value: https://apifile.netlify.app
+      - key: CONFIG_STORAGE_USERNAME
+        sync: false
+      - key: CONFIG_STORAGE_PASSWORD
+        sync: false
+      - key: CONFIG_STORAGE_ROOT
+        value: /wabot
+      - key: CONFIG_PANEL_PASSWORD
+        sync: false
+      - key: CONFIG_SESSION_SECRET
+        generateValue: true
+      - key: CONFIG_OWNER_NUMBER
+        sync: false
+      - key: CONFIG_BOT_NAME
+        value: WaBot
+      - key: CONFIG_PREFIX
+        value: /
+      - key: CONFIG_STORAGE_TIMEOUT_MS
+        value: "15000"
+      - key: BAILEYS_LOG_LEVEL
+        value: silent
