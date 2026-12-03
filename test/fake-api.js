@@ -48,6 +48,10 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     // Host que usa o path da URL literalmente (sem decodificar %2F): só a URL
     // com barra dupla alcança um arquivo criado como "/wabot/x".
     strictPaths: false,
+    // GET devolve {content} dentro do envelope, como a apifile faz.
+    wrapRead: true,
+    // GET devolve só metadados; o conteúdo sai por /api/download.
+    metadataOnly: false,
     reads: 0,
     failures: 0,
     files,
@@ -61,6 +65,10 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
       const body = JSON.stringify(payload);
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(body);
+    };
+    const sendText = (status, text) => {
+      response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end(text);
     };
 
     if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs));
@@ -100,6 +108,19 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
       }
       folders.add(path);
       send(201, { success: true, data: { path } });
+      return;
+    }
+
+    if (url.pathname.startsWith('/api/download/') && request.method === 'GET') {
+      const rawDownload = url.pathname.slice('/api/download/'.length);
+      const path = state.strictPaths
+        ? rawDownload
+        : state.rawPaths ? decodeURIComponent(rawDownload) : normalizePath(rawDownload);
+      if (!files.has(path)) {
+        send(404, { success: false, error: 'arquivo não encontrado' });
+        return;
+      }
+      sendText(200, files.get(path));
       return;
     }
 
@@ -160,7 +181,13 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
           return;
         }
         state.reads += 1;
-        send(200, { success: true, data: files.get(path) });
+        const content = files.get(path);
+        const meta = { name: path.split('/').pop(), size: content.length, chunks: ['BQACAgEAAxkD'] };
+        if (state.metadataOnly) {
+          send(200, { success: true, data: meta });
+          return;
+        }
+        send(200, { success: true, data: state.wrapRead ? { ...meta, content } : content });
         return;
       }
 

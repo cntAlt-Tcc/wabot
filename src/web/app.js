@@ -134,6 +134,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
         urlForm: storageStatus.urlForm ?? null,
         layout: storageStatus.layout,
         maxBytes: storageStatus.maxBytes,
+        limitError: storageStatus.limitError,
         lastFlushAt: storageStatus.lastWriteAt || null,
         writes: storageStatus.writes
       },
@@ -197,7 +198,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
         name: 'conteúdo confere',
         ok: readBack === payload,
         ms: 0,
-        detail: readBack === payload ? 'igual ao gravado' : 'conteúdo diferente do gravado'
+        detail: readBack === payload ? 'igual ao gravado' : `recebido: ${String(readBack).slice(0, 160)}`
       });
     }
 
@@ -214,7 +215,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
           name: 'atualização confere',
           ok: again === updated,
           ms: 0,
-          detail: again === updated ? 'igual ao gravado' : 'conteúdo diferente do gravado'
+          detail: again === updated ? 'igual ao gravado' : `recebido: ${String(again).slice(0, 160)}`
         });
       }
     }
@@ -228,6 +229,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
       root: STORAGE_ROOT,
       urlForm: storageStatus.urlForm ?? null,
       maxBytes: storageStatus.maxBytes ?? null,
+      limitError: storageStatus.limitError ?? null,
       steps
     });
   });
