@@ -1,0 +1,210 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import QRCode from 'qrcode';
+import config from '../config.js';
+import logger from '../logger.js';
+import { getStatus, notePing } from '../runtime.js';
+import { readSettings, updateSettings } from '../settings.js';
+import { storageStatus, ROOT as STORAGE_ROOT } from '../storage.js';
+import {
+  requirePanelAuth,
+  passwordMatches,
+  issueSessionCookie,
+  clearSessionCookie,
+  isSecureRequest,
+  hasSession
+} from './auth.js';
+import { loginPage, panelPage } from './views.js';
+import { startConnection, restartForQr, requestPairingCode, logout, authStats } from '../connection.js';
+
+const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 10;
+const loginAttempts = new Map();
+
+function loginBlocked(ip) {
+  const entry = loginAttempts.get(ip);
+  if (!entry) return false;
+  if (Date.now() - entry.firstAt > LOGIN_WINDOW_MS) {
+    loginAttempts.delete(ip);
+    return false;
+  }
+  return entry.count >= LOGIN_MAX_ATTEMPTS;
+}
+
+function registerFailure(ip) {
+  const entry = loginAttempts.get(ip);
+  if (!entry || Date.now() - entry.firstAt > LOGIN_WINDOW_MS) {
+    loginAttempts.set(ip, { count: 1, firstAt: Date.now() });
+    return;
+  }
+  entry.count += 1;
+}
+
+async function qrDataUrl(status) {
+  if (status.connection !== 'qr' || !status.qr) return null;
+  try {
+    return await QRCode.toDataURL(status.qr, { margin: 1, width: 512, errorCorrectionLevel: 'M' });
+  } catch {
+    return null;
+  }
+}
+
+export function createApp({ ensureStarted = async () => {} } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '64kb' }));
+  app.use(express.urlencoded({ extended: false }));
+  app.use('/static', express.static(publicDir, { index: false }));
+
+  const auth = requirePanelAuth(config.panel.secret);
+
+  // Endpoints públicos expõem o mínimo: o QR e o número ficam só no /painel.
+  app.get('/', (_request, response) => {
+    response.json({ service: 'wabot', panel: '/painel' });
+  });
+
+  // Endpoint de keep-alive: o cron externo bate aqui para o Render não dormir.
+  // Responde na hora: um boot frio (API de arquivos hibernando) não pode
+  // segurar o ping do cron até o timeout dele.
+  app.get('/on', (_request, response) => {
+    notePing();
+    ensureStarted().catch(error => logger.error(`Falha ao iniciar serviços: ${error.message}`));
+    response.json({ ok: true, service: 'online' });
+  });
+
+  app.get('/health', (_request, response) => {
+    response.json({ ok: true });
+  });
+
+  app.get('/painel/login', (request, response) => {
+    if (hasSession(request, config.panel.secret)) {
+      response.redirect('/painel');
+      return;
+    }
+    response.type('html').send(loginPage({ publicUrl: config.publicUrl }));
+  });
+
+  app.post('/painel/login', (request, response) => {
+    const ip = request.ip || 'desconhecido';
+    if (loginBlocked(ip)) {
+      response.status(429).type('html').send(loginPage({ error: 'Muitas tentativas. Tente novamente em alguns minutos.' }));
+      return;
+    }
+
+    const password = request.body?.password;
+    if (!passwordMatches(config.panel.password, password)) {
+      registerFailure(ip);
+      logger.warn(`Tentativa de login inválida no painel (${ip})`);
+      response.status(401).type('html').send(loginPage({ error: 'Senha incorreta.' }));
+      return;
+    }
+
+    loginAttempts.delete(ip);
+    issueSessionCookie(response, config.panel.secret, { secure: isSecureRequest(request) });
+    logger.info(`Login no painel efetuado (${ip})`);
+    response.redirect('/painel');
+  });
+
+  app.post('/painel/logout', (request, response) => {
+    clearSessionCookie(response);
+    response.redirect('/painel/login');
+  });
+
+  app.get('/painel', auth, async (_request, response) => {
+    const settings = await readSettings().catch(() => ({ botName: 'WaBot' }));
+    response.type('html').send(panelPage({ botName: settings.botName }));
+  });
+
+  app.get('/api/status', auth, async (_request, response) => {
+    const status = getStatus();
+    const settings = await readSettings().catch(() => null);
+    const session = await authStats();
+    if (session) status.auth = { ...status.auth, ...session };
+    response.json({
+      ok: true,
+      status,
+      settings,
+      storage: {
+        root: STORAGE_ROOT,
+        ok: !storageStatus.lastError,
+        lastError: storageStatus.lastError,
+        lastFlushAt: storageStatus.lastWriteAt || null,
+        writes: storageStatus.writes
+      },
+      qrDataUrl: await qrDataUrl(status)
+    });
+  });
+
+  app.get('/api/logs', auth, (request, response) => {
+    const since = Number(request.query.since) || 0;
+    const lines = logger.history(500).filter(line => line.at > since);
+    response.json({ ok: true, lines });
+  });
+
+  app.post('/api/settings', auth, async (request, response) => {
+    const body = request.body || {};
+    const prefix = String(body.prefix || '').trim();
+    if (prefix && prefix.length > 3) {
+      response.status(400).json({ ok: false, error: 'O prefixo deve ter no máximo 3 caracteres.' });
+      return;
+    }
+
+    const settings = await updateSettings(current => {
+      current.botName = String(body.botName || current.botName).trim() || current.botName;
+      current.prefix = prefix || current.prefix;
+      if (Array.isArray(body.ownerNumbers)) current.ownerNumbers = body.ownerNumbers;
+      if (typeof body.selfMode === 'boolean') current.selfMode = body.selfMode;
+      if (typeof body.readMessages === 'boolean') current.readMessages = body.readMessages;
+    });
+
+    response.json({ ok: true, settings });
+  });
+
+  app.post('/api/connect/pairing', auth, async (request, response) => {
+    const number = String(request.body?.number || '').replace(/\D/g, '');
+    if (number.length < 10) {
+      response.status(400).json({ ok: false, error: 'Informe DDI + DDD + número (ex: 5511999999999).' });
+      return;
+    }
+    try {
+      const code = await requestPairingCode(number);
+      response.json({ ok: true, code });
+    } catch (error) {
+      response.status(400).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post('/api/connect/qr', auth, async (_request, response) => {
+    try {
+      const status = getStatus();
+      if (status.connection === 'open') {
+        response.status(400).json({ ok: false, error: 'O bot já está conectado. Desconecte antes de gerar um novo QR.' });
+        return;
+      }
+      await restartForQr();
+      response.json({ ok: true });
+    } catch (error) {
+      response.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post('/api/disconnect', auth, async (_request, response) => {
+    try {
+      await logout();
+      response.json({ ok: true });
+    } catch (error) {
+      response.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.use((error, _request, response, _next) => {
+    logger.error(`Erro no painel: ${error.message}`);
+    response.status(500).json({ ok: false, error: 'erro interno' });
+  });
+
+  return app;
+}
+
+export default createApp;
