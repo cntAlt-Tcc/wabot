@@ -5,6 +5,7 @@ const MAX_REMOTE_BYTES = 256 * 1024;
 const REMOTE_FLUSH_MS = 15_000;
 
 const lines = [];
+let sequence = 0;
 const subscribers = new Set();
 let remoteDirty = false;
 let remoteTimer;
@@ -16,7 +17,9 @@ function stamp() {
 
 function push(level, message) {
   const text = typeof message === 'string' ? message : JSON.stringify(message);
-  const line = { at: Date.now(), level, message: text };
+  // `seq` é o cursor do painel: com `at` (milissegundos) linhas do mesmo
+  // instante se perdiam ou repetiam.
+  const line = { seq: (sequence += 1), at: Date.now(), level, message: text };
   lines.push(line);
   if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
 

@@ -145,7 +145,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
 
   app.get('/api/logs', auth, (request, response) => {
     const since = Number(request.query.since) || 0;
-    const lines = logger.history(500).filter(line => line.at > since);
+    const lines = logger.history(500).filter(line => line.seq > since);
     response.json({ ok: true, lines });
   });
 

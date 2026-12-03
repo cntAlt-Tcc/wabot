@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
 
   const state = {
-    lastLogAt: 0,
+    lastLogSeq: 0,
     settingsLoaded: false,
     busy: false
   };
@@ -126,7 +126,7 @@
       const time = new Date(line.at).toLocaleTimeString('pt-BR');
       element.textContent = `${time} [${line.level}] ${line.message}\n`;
       box.appendChild(element);
-      state.lastLogAt = Math.max(state.lastLogAt, line.at);
+      state.lastLogSeq = Math.max(state.lastLogSeq, line.seq || 0);
     }
     while (box.childElementCount > 400) box.removeChild(box.firstChild);
     if (atBottom) box.scrollTop = box.scrollHeight;
@@ -141,12 +141,20 @@
     }
   }
 
+  let logsInFlight = false;
+
+  // Sem a trava, duas requisições sobrepostas leem o mesmo cursor e o painel
+  // mostra a mesma linha várias vezes.
   async function refreshLogs() {
+    if (logsInFlight) return;
+    logsInFlight = true;
     try {
-      const data = await api(`/api/logs?since=${state.lastLogAt}`);
+      const data = await api(`/api/logs?since=${state.lastLogSeq}`);
       appendLogs(data.lines || []);
     } catch (error) {
       console.warn('logs:', error.message);
+    } finally {
+      logsInFlight = false;
     }
   }
 

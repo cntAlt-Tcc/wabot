@@ -1,6 +1,6 @@
 import { loadCommands } from './commands.js';
 import { dispatchCommand } from './dispatch.js';
-import { readSettings } from './settings.js';
+import { readSettings, updateSettings } from './settings.js';
 import { createGroupDocument } from './utils/document.js';
 import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
 import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
@@ -84,7 +84,7 @@ function buildContext({ sock, message, jid, isGroup, identities, metadata, setti
     isGroup,
     isAdmin,
     isOwner,
-    isBotAdmin: isGroup ? isBotAdmin(metadata, sock.user?.id) : false,
+    isBotAdmin: isGroup ? isBotAdmin(metadata, sock.user?.id, sock.user?.lid) : false,
     groupMetadata: metadata,
     groupDoc: isGroup ? groupDocument(jid) : null,
     sender: identities,
@@ -123,6 +123,39 @@ async function handleAfk({ sock, message, jid, isGroup, identities, text, settin
   }
 }
 
+const handled = new Set();
+const HANDLED_LIMIT = 500;
+const learnedLids = new Set();
+
+/**
+ * O mesmo evento pode chegar por dois sockets (reconexão) ou por 'notify' e
+ * 'append'. Sem isso, um comando digitado uma vez é executado várias.
+ */
+function alreadyHandled(message) {
+  const id = message?.key?.id;
+  if (!id) return false;
+  const key = `${message.key.remoteJid}|${id}`;
+  if (handled.has(key)) return true;
+  handled.add(key);
+  if (handled.size > HANDLED_LIMIT) handled.delete(handled.values().next().value);
+  return false;
+}
+
+/**
+ * Quem fala por `@lid` não tem o telefone na mensagem. Quando o dono aparece
+ * com os dois formatos, guardamos o LID para reconhecê-lo nas próximas.
+ */
+function learnOwnerLids(identities, settings) {
+  const known = new Set(settings.ownerLids || []);
+  const novos = (identities.lids || []).filter(lid => lid && !known.has(lid) && !learnedLids.has(lid));
+  if (!novos.length) return;
+
+  for (const lid of novos) learnedLids.add(lid);
+  updateSettings(current => {
+    for (const lid of novos) if (!current.ownerLids.includes(lid)) current.ownerLids.push(lid);
+  }).catch(error => logger.warn(`Falha ao guardar o LID do dono: ${error.message}`));
+}
+
 async function handleMessage(sock, message) {
   const key = message?.key;
   if (!key?.remoteJid) return;
@@ -147,6 +180,7 @@ async function handleMessage(sock, message) {
   const metadata = isGroup ? await getGroupMetadata(sock, jid) : null;
   const isAdmin = isGroup ? isGroupAdmin(metadata, identities) : false;
   const isOwner = checkOwner(settings, identities);
+  if (isOwner) learnOwnerLids(identities, settings);
 
   if (isGroup) {
     const doc = groupDocument(jid);
@@ -206,6 +240,7 @@ export function attachHandlers(sock, { logger }) {
   sock.ev.on('messages.upsert', async event => {
     if (event.type !== 'notify' && event.type !== 'append') return;
     for (const message of event.messages) {
+      if (alreadyHandled(message)) continue;
       try {
         await handleMessage(sock, message);
       } catch (error) {

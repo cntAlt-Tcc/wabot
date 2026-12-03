@@ -34,6 +34,7 @@ let reconnectAttempts = 0;
 let reconnectTimer = null;
 let handlersAttachedFor = null;
 let socketAlive = false;
+let building = null;
 
 async function getAuth() {
   if (!auth) {
@@ -95,6 +96,9 @@ async function buildSocket() {
     handlersAttachedFor = sock;
   }
 
+  // handleConnectionUpdate ignora eventos de socket que não é o atual, então
+  // publicamos antes de qualquer evento de conexão/QR chegar.
+  socket = sock;
   return sock;
 }
 
@@ -170,13 +174,40 @@ function handleConnectionUpdate(sock, update) {
   }
 }
 
+async function closeSocket(previous) {
+  if (!previous) return;
+  try { previous.ev?.removeAllListeners?.(); } catch { /* socket já morto */ }
+  try { await previous.end?.(undefined); } catch { /* idem */ }
+  try { previous.ws?.close?.(); } catch { /* idem */ }
+}
+
+/**
+ * Cada socket novo fecha o anterior. Sem isso, reconexões e chamadas
+ * concorrentes deixam vários sockets vivos — e o bot responde o mesmo
+ * comando uma vez por socket.
+ */
+function replaceSocket() {
+  if (building) return building;
+  building = (async () => {
+    const previous = socket;
+    socket = null;
+    socketAlive = false;
+    handlersAttachedFor = null;
+    await closeSocket(previous);
+    const next = await buildSocket();
+    socketAlive = true;
+    return next;
+  })().finally(() => { building = null; });
+  return building;
+}
+
 function scheduleReconnect(delay) {
   if (stopping || reconnectTimer) return;
   reconnectTimer = setTimeout(async () => {
     reconnectTimer = null;
     if (stopping) return;
     try {
-      socket = await buildSocket();
+      await replaceSocket();
     } catch (error) {
       logger.error(`Falha ao reconectar: ${error.message}`);
       scheduleReconnect(Math.min(delay * 2, MAX_RECONNECT_MS));
@@ -187,12 +218,12 @@ function scheduleReconnect(delay) {
 
 export async function startConnection() {
   if (started && socket && (socketAlive || reconnectTimer)) return socket;
+  if (building) return building;
   stopping = false;
   started = true;
   setConnection('connecting');
   try {
-    socket = await buildSocket();
-    socketAlive = true;
+    await replaceSocket();
   } catch (error) {
     started = false;
     setConnection('closed', error);
