@@ -155,13 +155,21 @@ const FILE_ROUTES = ['/api/files/', '/api/files'];
 const FOLDER_ROUTES = ['/api/folders/', '/api/folders'];
 
 /**
- * A doc cria arquivo com `path: "/documentos/notas.txt"` (barra inicial) mas lê
- * com `GET /api/files/documentos/notas.txt`. Se o host não normaliza as duas
- * formas, gravar e ler caem em chaves diferentes — foi o que gerou 404 em toda
- * gravação. Usamos a forma absoluta primeiro (mesma do body) e a relativa como
- * plano B, lembrando qual funcionou.
+ * A API cria o arquivo com o `path` do body (`/wabot/x`) mas o GET/PUT usa o
+ * path da URL. Se o handler não normaliza as duas formas, o arquivo existe e
+ * mesmo assim não é encontrado — foi o 404 que apareceu em produção. Por isso
+ * tentamos três formas de URL e, depois de criar, verificamos qual delas lê o
+ * conteúdo de volta.
  */
+const FORM_LABELS = [
+  'absoluta na URL (/api/files//wabot/...)',
+  'codificada (%2Fwabot%2F...)',
+  'relativa (wabot/...)'
+];
+
 let preferredForm = 0;
+// Forma do body que a API aceitou ao criar (0 = com barra, 1 = sem barra).
+let preferredBody = 0;
 // Host que não aceita subpastas: tudo vai para a raiz com nome achatado.
 let flatLayout = false;
 
@@ -174,22 +182,25 @@ function relativePath(path) {
 }
 
 function fileUrlForms(path) {
+  const absolute = absolutePath(path);
   return [
-    `/api/files/${encodeURIComponent(absolutePath(path))}`,
+    // /api/files//wabot/x — mantém a barra inicial no parâmetro
+    `/api/files/${encodeURI(absolute)}`,
+    `/api/files/${encodeURIComponent(absolute)}`,
     `/api/files/${encodeURI(relativePath(path))}`
   ];
 }
 
 function orderedForms(path) {
   const forms = fileUrlForms(path);
-  return preferredForm === 0 ? forms : [forms[1], forms[0]];
+  return [forms[preferredForm], ...forms.filter((_, index) => index !== preferredForm)];
 }
 
 function rememberForm(url, path) {
   const index = fileUrlForms(path).indexOf(url);
   if (index >= 0) {
     preferredForm = index;
-    storageStatus.urlForm = index === 0 ? 'absoluta (%2F...)' : 'relativa (barras)';
+    storageStatus.urlForm = FORM_LABELS[index];
   }
 }
 
@@ -206,48 +217,102 @@ function storagePath(name) {
 }
 
 async function fileOperation({ method, path, body, missingIsOk = false }) {
-  const [primary, alternate] = orderedForms(path);
+  const forms = orderedForms(path);
   const options = body === undefined ? { method } : { method, body: JSON.stringify(body) };
+  let lastError;
 
-  try {
-    const result = await request(primary, options);
-    rememberForm(primary, path);
-    return result;
-  } catch (error) {
-    if (!isNotFound(error)) throw error;
+  for (const url of forms) {
     try {
-      const result = await request(alternate, options);
-      rememberForm(alternate, path);
+      const result = await request(url, options);
+      rememberForm(url, path);
       return result;
-    } catch (second) {
-      if (missingIsOk && isNotFound(second)) return MISSING;
-      throw second;
+    } catch (error) {
+      lastError = error;
+      if (!isNotFound(error)) throw error;
     }
   }
+
+  if (missingIsOk) return MISSING;
+  throw lastError;
 }
 
-/** Cria o arquivo tentando rota e path com/sem barra inicial. */
-async function createFile(path, content) {
+/** Lê o arquivo de volta em cada forma de URL e devolve a que funcionou. */
+async function findReadableForm(path, content) {
+  const forms = fileUrlForms(path);
+  for (let index = 0; index < forms.length; index += 1) {
+    try {
+      const value = await request(forms[index]);
+      if (String(value) === String(content)) return index;
+    } catch {
+      // forma errada ou conteúdo antigo: tenta a próxima
+    }
+  }
+  return -1;
+}
+
+async function postCreate(bodyPath, content) {
   let lastError;
   for (const route of FILE_ROUTES) {
-    for (const bodyPath of [absolutePath(path), relativePath(path)]) {
-      try {
-        return await request(route, { method: 'POST', body: JSON.stringify({ path: bodyPath, content }) });
-      } catch (error) {
-        lastError = error;
-        if (!isNotFound(error)) throw error;
-      }
+    try {
+      return await request(route, { method: 'POST', body: JSON.stringify({ path: bodyPath, content }) });
+    } catch (error) {
+      lastError = error;
+      if (!isNotFound(error)) throw error;
     }
   }
   throw lastError;
+}
+
+/**
+ * Cria o arquivo e confirma que ele pode ser lido de volta. Se nenhuma URL
+ * alcançar o que foi gravado, tenta criar com o outro formato de path.
+ */
+async function createAndVerify(path, content) {
+  const bodies = [absolutePath(path), relativePath(path)];
+  const order = preferredBody === 0 ? bodies : [bodies[1], bodies[0]];
+  let lastError;
+  let created = false;
+
+  for (let index = 0; index < order.length; index += 1) {
+    const bodyPath = order[index];
+    try {
+      await postCreate(bodyPath, content);
+      created = true;
+    } catch (error) {
+      lastError = error;
+      // 400 = já existe nesse formato; ainda vale tentar ler.
+      if (error.message.includes('(400)')) created = true;
+      else if (!isNotFound(error)) throw error;
+    }
+
+    const form = await findReadableForm(path, content);
+    if (form >= 0) {
+      preferredForm = form;
+      preferredBody = bodyPath === absolutePath(path) ? 0 : 1;
+      storageStatus.urlForm = FORM_LABELS[form];
+      return;
+    }
+  }
+
+  // Nada foi criado (ex.: host sem subpastas): mantém o 404 para o fallback
+  // de layout plano agir.
+  if (!created) throw lastError;
+
+  throw new Error(
+    `Arquivo ${path} foi gravado mas não pôde ser lido de volta. ` +
+    'Apague a pasta do bot na API (ou troque CONFIG_STORAGE_ROOT) e pareie de novo.'
+  );
 }
 
 async function ensureFolder(path) {
   if (ensuredFolders.has(path)) return;
   let lastError;
 
+  const bodies = [absolutePath(path), relativePath(path)];
+  const order = preferredBody === 0 ? bodies : [bodies[1], bodies[0]];
+
   for (const route of FOLDER_ROUTES) {
-    for (const bodyPath of [absolutePath(path), relativePath(path)]) {
+    for (const bodyPath of order) {
       try {
         await request(route, { method: 'POST', body: JSON.stringify({ path: bodyPath }) });
         ensuredFolders.add(path);
@@ -318,16 +383,10 @@ async function writeRaw(name, content) {
   try {
     let result = await fileOperation({ method: 'PUT', path, body: { content }, missingIsOk: true });
     if (result === MISSING) {
-      try {
-        result = await createFile(path, content);
-      } catch (error) {
-        // 400 = o arquivo existe mas o PUT não achou: vale uma nova tentativa.
-        if (!error.message.includes('(400)')) throw error;
-        result = await fileOperation({ method: 'PUT', path, body: { content } });
-      }
+      await createAndVerify(path, content);
+      result = { path, created: true };
     }
 
-    await calibrateOnce(path);
     storageStatus.lastWriteAt = Date.now();
     storageStatus.lastError = null;
     storageStatus.writes += 1;
@@ -341,23 +400,6 @@ async function writeRaw(name, content) {
     }
     storageStatus.lastError = error.message;
     throw new Error(`Falha ao gravar ${path}: ${error.message}`);
-  }
-}
-
-/**
- * Depois da primeira criação, confere se o arquivo é lido de volta na forma de
- * URL usada. Se não for, o host grava e lê em chaves diferentes — melhor
- * descobrir aqui do que perder a sessão no próximo restart.
- */
-let calibrated = false;
-
-async function calibrateOnce(path) {
-  if (calibrated) return;
-  calibrated = true;
-  try {
-    await fileOperation({ method: 'GET', path });
-  } catch (error) {
-    storageStatus.lastError = `Arquivo gravado mas não relido (${path}): ${error.message}`;
   }
 }
 

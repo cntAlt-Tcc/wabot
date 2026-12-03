@@ -45,6 +45,9 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     noFolders: false,
     // Limite de conteúdo por arquivo (0 = sem limite). Acima disso: 413.
     maxBytes: 0,
+    // Host que usa o path da URL literalmente (sem decodificar %2F): só a URL
+    // com barra dupla alcança um arquivo criado como "/wabot/x".
+    strictPaths: false,
     reads: 0,
     failures: 0,
     files,
@@ -90,7 +93,7 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
         return;
       }
       const body = await readBody(request);
-      const path = state.rawPaths ? body.path : normalizePath(body.path);
+      const path = state.rawPaths || state.strictPaths ? body.path : normalizePath(body.path);
       if (folders.has(path)) {
         send(400, { success: false, error: 'caminho já existe' });
         return;
@@ -121,7 +124,7 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
         send(500, { success: false, error: 'falha simulada' });
         return;
       }
-      const path = state.rawPaths ? body.path : normalizePath(body.path);
+      const path = state.rawPaths || state.strictPaths ? body.path : normalizePath(body.path);
       if (state.noFolders && path.split('/').filter(Boolean).length > 2) {
         send(404, { success: false, error: 'subpastas desabilitadas' });
         return;
@@ -143,7 +146,9 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
         send(404, { success: false, error: 'arquivo não encontrado' });
         return;
       }
-      const path = state.rawPaths ? decodeURIComponent(raw) : normalizePath(raw);
+      const path = state.strictPaths
+        ? raw
+        : state.rawPaths ? decodeURIComponent(raw) : normalizePath(raw);
       if (state.noFolders && path.split('/').filter(Boolean).length > 2) {
         send(404, { success: false, error: 'subpastas desabilitadas' });
         return;
