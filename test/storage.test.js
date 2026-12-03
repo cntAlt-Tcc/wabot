@@ -188,3 +188,22 @@ test('troca de geração não mistura conteúdo e limpa as partes antigas', asyn
     api.state.maxBytes = 0;
   }
 });
+
+test('acha a URL certa quando o host usa o path da URL literalmente', async () => {
+  api.state.strictPaths = true;
+  const fresh = (await import('../src/storage.js?strict=1')).default;
+  try {
+    await fresh.writeFile('auth/creds.json', '{"registered":true}');
+    assert.equal(await fresh.readFile('auth/creds.json'), '{"registered":true}');
+    assert.match(String(fresh.storageStatus.urlForm), /absoluta na URL/);
+
+    // O caso que falhava em produção: a segunda gravação não achava o arquivo.
+    await fresh.writeFile('auth/creds.json', '{"registered":false}');
+    assert.equal(await fresh.readFile('auth/creds.json'), '{"registered":false}');
+
+    const restarted = (await import('../src/storage.js?strict2=1')).default;
+    assert.equal(await restarted.readFile('auth/creds.json'), '{"registered":false}');
+  } finally {
+    api.state.strictPaths = false;
+  }
+});

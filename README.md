@@ -138,7 +138,8 @@ Abra o painel e clique em **Testar armazenamento** no cartão *Armazenamento (ap
 
 O cliente já se adapta sozinho às variações da API:
 
-- tenta a URL do arquivo na forma absoluta (`/api/files/%2Fwabot%2F...`) e, se der 404, na forma relativa (`/api/files/wabot/...`);
+- tenta a URL do arquivo em três formas — `/api/files//wabot/x` (mantém a barra inicial no parâmetro), `/api/files/%2Fwabot%2Fx` e `/api/files/wabot/x` — e guarda qual funcionou;
+- **depois de criar**, lê o arquivo de volta para confirmar que ele é alcançável; se não for, cria com o outro formato de `path`. Sem isso, criar funcionava e atualizar dava 404, porque a API guarda o path exatamente como recebeu;
 - tenta criar arquivo/pasta nas rotas com e sem barra final;
 - se a API recusar subpastas, passa a gravar tudo achatado em `/wabot` (`auth_creds.json`, `config.json`, ...), e a linha *Formato de URL* do painel mostra `layout plano`.
 

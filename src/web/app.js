@@ -184,6 +184,8 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
       }
     };
 
+    const updated = JSON.stringify({ ok: true, at: new Date().toISOString(), editado: true });
+
     await step('gravar', () => storage.writeFile(file, payload));
     let readBack = null;
     const readOk = await step('ler de volta', async () => {
@@ -198,6 +200,25 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
         detail: readBack === payload ? 'igual ao gravado' : 'conteúdo diferente do gravado'
       });
     }
+
+    // A atualização é o caso que quebrava: criar funcionava, atualizar não.
+    const updateOk = await step('atualizar', () => storage.writeFile(file, updated));
+    if (updateOk) {
+      let again = null;
+      const rereadOk = await step('ler o atualizado', async () => {
+        again = await storage.readFile(file);
+        return 'conteúdo recebido';
+      });
+      if (rereadOk) {
+        steps.push({
+          name: 'atualização confere',
+          ok: again === updated,
+          ms: 0,
+          detail: again === updated ? 'igual ao gravado' : 'conteúdo diferente do gravado'
+        });
+      }
+    }
+
     await step('apagar', () => storage.deleteFile(file));
 
     await step('medir limite', () => storage.detectLimit());

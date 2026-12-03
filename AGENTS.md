@@ -23,12 +23,14 @@ porque o disco do Render é efêmero. Não existe banco local.
   (`CONFIG_STORAGE_TIMEOUT_MS`), retry de GET e renovação em 401. `login()` é
   single-flight: sem isso o boot dispara dezenas de logins e todos estouram
   juntos num host frio. **Nunca** chame `fetch` para a API fora daqui.
-  Contrato: a doc cria arquivo com `path: "/documentos/notas.txt"` (barra
-  inicial) mas lê com `GET /api/files/documentos/notas.txt`. Se o host não
-  normalizar as duas formas, gravar e ler caem em chaves diferentes e toda
-  escrita falha com 404 (aconteceu em produção). Por isso `fileOperation()`
-  tenta a forma absoluta codificada e depois a relativa, lembrando qual
-  funcionou; `createFile()` e `ensureFolder()` tentam as rotas com e sem barra
+  Contrato: a API grava a chave exatamente como veio no body (`/wabot/x`) e
+  o GET/PUT usa o path da URL. Em produção isso deu "arquivo existe mas 404":
+  criar funcionava (POST) e atualizar não (PUT), porque nenhuma URL alcançava
+  a chave. Por isso `fileUrlForms()` tem três formas — `/api/files//wabot/x`
+  (barra dupla, mantém a barra inicial), `%2Fwabot%2Fx` e `wabot/x` — e
+  `createAndVerify()` lê o arquivo de volta depois de criar para descobrir
+  qual funciona, trocando o formato do body se necessário. `fileOperation()`
+  percorre as formas e memoriza a que respondeu; `createFile()` e `ensureFolder()` tentam as rotas com e sem barra
   final; e `ensureFolderTree()` cria a cadeia de pastas antes de gravar. Se o
   host recusar subpastas, `writeFile()` cai para o layout plano
   (`/wabot/auth_creds.json`) e `readFile()` procura nos dois layouts.
