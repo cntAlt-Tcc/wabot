@@ -2,7 +2,7 @@ export default {
   name: 'groupmode',
   description: 'Define se todos ou apenas administradores podem falar',
   commands: ['groupmode', 'modogrupo', 'grupo', 'fechar_time', 'abrir_time'],
-  usage: '{prefix}groupmode abrir|fechar',
+  usage: '{prefix}groupmode [abrir/fechar]',
   groupOnly: true,
   handle: async ({ reply, args, commandAlias, groupDoc, socket, jid, isBotAdmin, prefix }) => {
     const mode = commandAlias === 'fechar_time' ? 'fechar'

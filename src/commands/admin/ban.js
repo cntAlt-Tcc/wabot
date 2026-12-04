@@ -4,7 +4,7 @@ export default {
   name: 'ban',
   description: 'Remove um membro do grupo',
   commands: ['ban', 'remover'],
-  usage: '{prefix}ban @membro',
+  usage: '{prefix}ban [user]',
   groupOnly: true,
   handle: async ({ reply, message, socket, jid, prefix, isBotAdmin, groupMetadata }) => {
     const target = resolveTarget({ message });

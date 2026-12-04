@@ -2,7 +2,7 @@ export default {
   name: 'onlyadmin',
   description: 'Só administradores podem enviar mensagens',
   commands: ['onlyadmin', 'soadm'],
-  usage: '{prefix}onlyadmin on|off',
+  usage: '{prefix}onlyadmin [on/off]',
   groupOnly: true,
   handle: async ({ reply, args, groupDoc, prefix, socket, jid, isBotAdmin }) => {
     const option = (args[0] || '').toLowerCase();

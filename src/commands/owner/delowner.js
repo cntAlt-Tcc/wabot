@@ -5,7 +5,7 @@ export default {
   name: 'delowner',
   description: 'Remove a autorização de um dono',
   commands: ['delowner', 'removerdono', 'del_dono'],
-  usage: '{prefix}delowner @membro | {prefix}delowner 5511999999999',
+  usage: '{prefix}delowner [user]',
   handle: async ({ reply, message, args, prefix, sender }) => {
     const target = resolveTarget({ message });
     const number = target?.number || String(args[0] || '').replace(/\D/g, '');

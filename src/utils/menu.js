@@ -85,7 +85,7 @@ const COMMAND_CATEGORIES = {
   groupinfo: 'INFORMAÇÕES DO GRUPO',
   link: 'INFORMAÇÕES DO GRUPO',
   resetlink: 'INFORMAÇÕES DO GRUPO',
-  delete: 'INFORMAÇÕES DO GRUPO',
+  delete: 'MODERAÇÃO',
   tagall: 'GERENCIAMENTO DE MEMBROS',
   hidetag: 'GERENCIAMENTO DE MEMBROS',
   sorteio: 'GERENCIAMENTO DE MEMBROS',
@@ -109,12 +109,31 @@ const COMMAND_CATEGORIES = {
   poststatus: 'WHATSAPP',
   addowner: 'DONOS',
   delowner: 'DONOS',
-  image: 'IMAGENS',
+  fotomenu: 'IMAGENS',
   stats: 'SISTEMA',
   logs: 'SISTEMA',
   restart: 'SISTEMA',
   logout: 'SISTEMA'
 };
+
+const CATEGORY_ITEM_ORDER = {
+  'MODERAÇÃO': ['warn', 'unwarn', 'delete', 'antiflood'],
+  'IMAGENS DE ENTRADA E SAÍDA': ['wcfoto', 'fotosaiu', 'rmfotobv', 'rmfotosaiu']
+};
+
+function itemName(label) {
+  return label.replace(/^[^a-zA-Z]+/, '').split(/[\s\[]/)[0].toLowerCase();
+}
+
+function sortItems(items, category) {
+  const order = CATEGORY_ITEM_ORDER[category];
+  if (!order) return items;
+  const rank = label => {
+    const index = order.indexOf(itemName(label));
+    return index < 0 ? order.length : index;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}
 
 function commandLabel(entry, prefix) {
   return entry.usage ? entry.usage.replaceAll('{prefix}', prefix) : `${prefix}${entry.name}`;
@@ -199,7 +218,7 @@ export function commandSections(registry, scope, prefix) {
       const bIndex = order.indexOf(b);
       return (aIndex < 0 ? order.length : aIndex) - (bIndex < 0 ? order.length : bIndex);
     })
-    .map(([title, items]) => ({ title, items }));
+    .map(([title, items]) => ({ title, items: sortItems(items, title) }));
 }
 
 export function commandItems(registry, scope, prefix) {

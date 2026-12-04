@@ -4,7 +4,7 @@ export default {
   name: 'setprefix',
   description: 'Troca o prefixo dos comandos',
   commands: ['setprefix', 'prefixo'],
-  usage: '{prefix}setprefix <novo>',
+  usage: '{prefix}setprefix [prefixo]',
   handle: async ({ reply, args, prefix }) => {
     const newPrefix = args[0];
     if (!newPrefix || newPrefix.length > 3) {

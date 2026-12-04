@@ -2,7 +2,7 @@ export default {
   name: 'poll',
   description: 'Cria uma enquete nativa do WhatsApp',
   commands: ['poll', 'enquete'],
-  usage: '{prefix}poll Pergunta | Opção 1 | Opção 2',
+  usage: '{prefix}poll [pergunta]',
   handle: async ({ reply, send, message, fullArgs, prefix }) => {
     const [question, ...rawOptions] = fullArgs.split('|').map(value => value.trim());
     const options = rawOptions.filter(Boolean);

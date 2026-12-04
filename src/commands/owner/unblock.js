@@ -4,7 +4,7 @@ export default {
   name: 'unblock',
   description: 'Desbloqueia um contato na conta do bot',
   commands: ['unblock', 'desbloquear'],
-  usage: '{prefix}unblock @contato ou {prefix}unblock 5511999999999',
+  usage: '{prefix}unblock [user]',
   handle: async ({ reply, args, message, socket }) => {
     const target = resolveTarget({ message });
     const number = String(args[0] || '').replace(/\D/g, '');

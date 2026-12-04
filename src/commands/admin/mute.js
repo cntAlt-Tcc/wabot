@@ -4,7 +4,7 @@ export default {
   name: 'mute',
   description: 'Silencia um membro (mensagens dele são apagadas)',
   commands: ['mute', 'mutar'],
-  usage: '{prefix}mute @membro',
+  usage: '{prefix}mute [user]',
   groupOnly: true,
   handle: async ({ reply, groupDoc, message, prefix }) => {
     const target = resolveTarget({ message });

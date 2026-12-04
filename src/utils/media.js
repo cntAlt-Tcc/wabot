@@ -123,37 +123,46 @@ export async function downloadViewOnceMedia(message) {
   const quoted = unwrapContent(info.quotedMessage);
   const targets = [];
 
+  // A cópia guardada quando a mensagem chegou vem primeiro: a citação costuma
+  // chegar sem url/directPath depois que a mídia foi aberta.
+  const storedMedia = mediaOf(cachedViewOnce(info.stanzaId) || {});
+  if (storedMedia) targets.push(storedMedia);
+
   const currentMedia = mediaOf(current.content);
   if (currentMedia && (current.viewOnce || currentMedia.media.viewOnce === true)) {
     targets.push(currentMedia);
   }
 
-  // A citação pode chegar sem o embrulho de visualização única (achatada pelo
-  // cliente), então qualquer mídia citada serve.
+  // A citação pode chegar achatada (sem o embrulho de visualização única).
   const quotedMedia = mediaOf(quoted.content);
   if (quotedMedia) targets.push(quotedMedia);
 
-  const storedMedia = mediaOf(cachedViewOnce(info.stanzaId) || {});
-  if (storedMedia) targets.push(storedMedia);
-
+  let lastError;
   for (const { type, media } of targets) {
-    const stream = await downloadContentFromMessage(media, type);
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of stream) {
-      size += chunk.length;
-      if (size > MAX_VIEW_ONCE_BYTES) throw new Error('A mídia deve ter no máximo 16 MB.');
-      chunks.push(chunk);
+    try {
+      const stream = await downloadContentFromMessage(media, type);
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        size += chunk.length;
+        if (size > MAX_VIEW_ONCE_BYTES) throw new Error('A mídia deve ter no máximo 16 MB.');
+        chunks.push(chunk);
+      }
+      if (!size) throw new Error('Não foi possível baixar a mídia da mensagem.');
+      return {
+        buffer: Buffer.concat(chunks),
+        type,
+        mimeType: media.mimetype || '',
+        caption: media.caption || ''
+      };
+    } catch (error) {
+      lastError = error;
     }
-    if (!size) throw new Error('Não foi possível baixar a mídia da mensagem.');
-    return {
-      buffer: Buffer.concat(chunks),
-      type,
-      mimeType: media.mimetype || '',
-      caption: media.caption || ''
-    };
   }
 
+  if (lastError) {
+    throw new Error(`${lastError.message} — a mídia de visualização única pode já ter sido aberta. Peça para enviarem de novo.`);
+  }
   throw new Error('Marque ou responda a uma imagem, vídeo ou áudio de visualização única.');
 }
 

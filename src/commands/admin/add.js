@@ -4,7 +4,7 @@ export default {
   name: 'add',
   description: 'Adiciona um número ao grupo',
   commands: ['add', 'adicionar'],
-  usage: '{prefix}add 5511999999999 ou marque alguém',
+  usage: '{prefix}add [user]',
   groupOnly: true,
   handle: async ({ reply, args, message, socket, jid, isBotAdmin, prefix }) => {
     const mentioned = resolveTarget({ message });

@@ -2,7 +2,7 @@ export default {
   name: 'setgroupdesc',
   description: 'Altera a descrição do grupo',
   commands: ['setgroupdesc', 'descgrupo'],
-  usage: '{prefix}setgroupdesc <descrição>',
+  usage: '{prefix}setgroupdesc [texto]',
   groupOnly: true,
   handle: async ({ reply, socket, jid, fullArgs, isBotAdmin, prefix }) => {
     const description = fullArgs.trim();

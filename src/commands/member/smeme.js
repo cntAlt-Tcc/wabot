@@ -4,7 +4,7 @@ export default {
   name: 'smeme',
   description: 'Adiciona legendas a uma imagem para criar um meme',
   commands: ['smeme', 'meme'],
-  usage: '{prefix}smeme texto de cima | texto de baixo (respondendo a uma imagem)',
+  usage: '{prefix}smeme [texto]',
   handle: async ({ message, fullArgs, prefix, reply, send }) => {
     const [topText = '', bottomText = ''] = fullArgs.split('|').map(text => text.trim());
     if ((!topText && !bottomText) || topText.length > 80 || bottomText.length > 80) {

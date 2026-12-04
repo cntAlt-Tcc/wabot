@@ -2,7 +2,7 @@ export default {
   name: 'antiflood',
   description: 'Apaga mensagens em excesso de um membro',
   commands: ['antiflood', 'antiflooding'],
-  usage: '{prefix}antiflood on|off | limite <n> | tempo <segundos>',
+  usage: '{prefix}antiflood [on/off]',
   groupOnly: true,
   handle: async ({ reply, args, groupDoc, prefix }) => {
     const action = (args[0] || '').toLowerCase();

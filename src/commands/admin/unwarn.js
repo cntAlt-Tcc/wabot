@@ -4,7 +4,7 @@ export default {
   name: 'unwarn',
   description: 'Remove uma advertência de um membro do grupo',
   commands: ['unwarn', 'removeradvertencia'],
-  usage: '{prefix}unwarn @membro',
+  usage: '{prefix}unwarn [user]',
   groupOnly: true,
   handle: async ({ reply, message, groupDoc, prefix }) => {
     const target = resolveTarget({ message });

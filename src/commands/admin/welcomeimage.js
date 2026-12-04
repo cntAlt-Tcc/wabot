@@ -1,17 +1,24 @@
 import { downloadMediaFromMessage } from '../../utils/media.js';
-import { saveGroupImage } from '../../utils/group-images.js';
+import { removeGroupImage, saveGroupImage } from '../../utils/group-images.js';
 
 export default {
   name: 'welcomeimage',
-  description: 'Configura a imagem de boas-vindas deste grupo',
-  commands: ['fotobv', 'welcomeimg'],
-  usage: '{prefix}fotobv (enviando ou respondendo a uma imagem)',
+  description: 'Define a imagem de boas-vindas deste grupo',
+  commands: ['wcfoto', 'fotobv', 'welcomeimg'],
+  usage: '{prefix}wcfoto [imagem]',
   groupOnly: true,
-  handle: async ({ message, reply, jid, isAdmin, isOwner }) => {
+  handle: async ({ message, reply, args, jid, isAdmin, isOwner }) => {
     if (!isAdmin && !isOwner) {
       await reply('❌ Somente administradores do grupo podem configurar essa imagem.');
       return;
     }
+
+    if ((args[0] || '').toLowerCase() === 'off') {
+      await removeGroupImage(jid, 'welcome');
+      await reply('✅ Imagem de boas-vindas removida.');
+      return;
+    }
+
     const { buffer, mimeType } = await downloadMediaFromMessage(message, ['image']);
     await saveGroupImage(jid, 'welcome', buffer, mimeType);
     await reply('✅ Imagem de boas-vindas deste grupo salva no armazenamento remoto.');

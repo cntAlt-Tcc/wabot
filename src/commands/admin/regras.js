@@ -2,7 +2,7 @@ export default {
   name: 'regras',
   description: 'Gerencia as regras do grupo',
   commands: ['regras', 'regra', 'rules'],
-  usage: '{prefix}regras | add <texto> | del <n> | limpar',
+  usage: '{prefix}regras [add/del/limpar]',
   groupOnly: true,
   handle: async ({ reply, args, fullArgs, groupDoc, prefix }) => {
     const action = (args[0] || '').toLowerCase();

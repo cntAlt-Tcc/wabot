@@ -2,7 +2,7 @@ export default {
   name: 'poststatus',
   description: 'Posta um texto no seu status do WhatsApp',
   commands: ['poststatus', 'postar_status', 'postarstatus'],
-  usage: '{prefix}postar_status <texto>',
+  usage: '{prefix}postar_status [texto]',
   handle: async ({ reply, fullArgs, socket, prefix }) => {
     const text = fullArgs.trim();
     if (!text) {

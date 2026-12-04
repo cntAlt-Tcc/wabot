@@ -4,7 +4,7 @@ export default {
   name: 'autoread',
   description: 'Ativa ou desativa a confirmação automática de leitura',
   commands: ['autoread', 'autovisualizar'],
-  usage: '{prefix}autoread on|off',
+  usage: '{prefix}autoread [on/off]',
   handle: async ({ reply, args, prefix }) => {
     const option = (args[0] || '').toLowerCase();
     if (!['on', 'off'].includes(option)) {

@@ -2,7 +2,7 @@ export default {
   name: 'hidetag',
   description: 'Menciona todos os membros sem exibir a lista de menções',
   commands: ['hidetag', 'marcar'],
-  usage: '{prefix}hidetag [mensagem]',
+  usage: '{prefix}hidetag [texto]',
   groupOnly: true,
   handle: async ({ reply, groupMetadata, fullArgs }) => {
     const participants = groupMetadata?.participants || [];

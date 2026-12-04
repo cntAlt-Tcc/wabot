@@ -6,7 +6,7 @@ export default {
   name: 'addowner',
   description: 'Autoriza um número a usar comandos de dono',
   commands: ['addowner', 'addono', 'novo_dono', 'setdono'],
-  usage: '{prefix}addowner @membro | {prefix}addowner 5511999999999',
+  usage: '{prefix}addowner [user]',
   handle: async ({ reply, message, args, prefix }) => {
     const target = resolveTarget({ message });
     const number = target?.number || String(args[0] || '').replace(/\D/g, '');

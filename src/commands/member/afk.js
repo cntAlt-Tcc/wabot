@@ -4,7 +4,7 @@ export default {
   name: 'afk',
   description: 'Avisa que você está ausente (e o motivo)',
   commands: ['afk'],
-  usage: '{prefix}afk [motivo] | {prefix}afk off',
+  usage: '{prefix}afk [motivo]',
   handle: async ({ reply, sender, fullArgs, prefix }) => {
     const number = sender.phones[0] || sender.number;
     if (!number) {

@@ -17,7 +17,7 @@ export default {
   name: 'block',
   description: 'Bloqueia um contato na conta do bot',
   commands: ['block', 'bloquear'],
-  usage: '{prefix}block @contato ou {prefix}block 5511999999999',
+  usage: '{prefix}block [user]',
   handle: async ({ reply, args, message, socket }) => {
     const targetJid = targetJidFrom(args, message);
     if (!targetJid) {

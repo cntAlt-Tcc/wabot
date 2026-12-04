@@ -4,7 +4,7 @@ export default {
   name: 'unmute',
   description: 'Remove o silêncio de um membro',
   commands: ['unmute', 'desmutar'],
-  usage: '{prefix}unmute @membro',
+  usage: '{prefix}unmute [user]',
   groupOnly: true,
   handle: async ({ reply, groupDoc, message, prefix }) => {
     const target = resolveTarget({ message });

@@ -4,7 +4,7 @@ export default {
   name: 'demote',
   description: 'Remove o cargo de administrador de um membro',
   commands: ['demote', 'rebaixar'],
-  usage: '{prefix}demote @membro',
+  usage: '{prefix}demote [user]',
   groupOnly: true,
   handle: async ({ reply, message, socket, jid, prefix, isBotAdmin }) => {
     const target = resolveTarget({ message });
