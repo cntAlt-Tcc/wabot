@@ -24,6 +24,14 @@ const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'silent' })
 
 const MIN_RECONNECT_MS = 3_000;
 const MAX_RECONNECT_MS = 60_000;
+// 428/440 significam que o servidor encerrou ou substituiu este stream: quase
+// sempre outra conexão com as mesmas credenciais. Reconectar em 3s só alimenta
+// o vaivém, então o primeiro atraso já é maior.
+const CONFLICT_RECONNECT_MS = 15_000;
+const CONFLICT_CODES = new Set([
+  DisconnectReason.connectionClosed ?? 428,
+  DisconnectReason.connectionReplaced ?? 440
+]);
 
 let socket = null;
 let auth = null;
@@ -168,8 +176,12 @@ function handleConnectionUpdate(sock, update) {
 
     reconnectAttempts += 1;
     countReconnect();
-    const delay = Math.min(MIN_RECONNECT_MS * 2 ** (reconnectAttempts - 1), MAX_RECONNECT_MS);
-    logger.warn(`Conexão caiu (${reason}). Reconectando em ${Math.round(delay / 1000)}s (tentativa ${reconnectAttempts})`);
+    const conflict = CONFLICT_CODES.has(statusCode);
+    const base = conflict ? CONFLICT_RECONNECT_MS : MIN_RECONNECT_MS;
+    const delay = Math.min(base * 2 ** (reconnectAttempts - 1), MAX_RECONNECT_MS);
+    const codigo = statusCode ? `, código ${statusCode}` : '';
+    const dica = conflict ? ' — outra conexão está usando esta sessão' : '';
+    logger.warn(`Conexão caiu (${reason}${codigo}${dica}). Reconectando em ${Math.round(delay / 1000)}s (tentativa ${reconnectAttempts})`);
     scheduleReconnect(delay);
   }
 }

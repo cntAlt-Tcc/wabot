@@ -2,12 +2,18 @@ import { ensureRootFolder, writeFile } from './storage.js';
 import { startConnection, stopConnection, flushAuth } from './connection.js';
 import { flushAllDocuments } from './utils/document.js';
 import { getStatus } from './runtime.js';
-import { claimInstance, releaseInstance } from './utils/instance.js';
+import { claimInstance, releaseInstance, onOwnershipLost } from './utils/instance.js';
 import logger from './logger.js';
 
 let startupPromise;
 let instanceRetryTimer;
 const INSTANCE_RETRY_MS = 30_000;
+
+// Duas instâncias conectadas com a mesma sessão se derrubam em loop: quando
+// outra assume a trava, esta encerra o socket em vez de brigar por ele.
+onOwnershipLost(() => {
+  stopConnection().catch(error => logger.warn(`Falha ao encerrar a conexão após perder a instância: ${error.message}`));
+});
 
 /**
  * Sobe o WhatsApp e as pastas remotas. As etapas de armazenamento são avisos,

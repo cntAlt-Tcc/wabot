@@ -10,6 +10,7 @@ import { extractText, isIgnorableContent, contextInfo } from './utils/message.js
 import { getAfk, clearAfk } from './utils/afk.js';
 import { getImage } from './utils/images.js';
 import { getGroupImage } from './utils/group-images.js';
+import { isInstanceOwner } from './utils/instance.js';
 
 const GROUP_CACHE_TTL_MS = 60_000;
 const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
@@ -174,6 +175,9 @@ function learnOwnerLids(identities, settings) {
 }
 
 async function handleMessage(sock, message) {
+  // Se outra instância é dona da trava, esta não pode responder nada.
+  if (!isInstanceOwner()) return;
+
   const key = message?.key;
   if (!key?.remoteJid) return;
 
@@ -229,6 +233,8 @@ function isJidGroupBroadcast(jid) {
 }
 
 async function handleParticipants(sock, update) {
+  if (!isInstanceOwner()) return;
+
   const { id: jid, participants, action } = update || {};
   if (!jid || !participants?.length) return;
   invalidateGroupMetadata(jid);

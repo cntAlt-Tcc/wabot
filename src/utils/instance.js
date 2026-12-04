@@ -10,6 +10,24 @@ let timer = null;
 let heartbeatInFlight = Promise.resolve();
 let heartbeatRunning = false;
 let owner = true;
+const ownershipLostListeners = new Set();
+
+/**
+ * Quem perde a trava precisa desligar o socket: sem isso as duas instâncias
+ * ficam conectadas com as mesmas credenciais e o WhatsApp derruba as duas,
+ * num vaivém de reconexão que nunca abre.
+ */
+export function onOwnershipLost(listener) {
+  ownershipLostListeners.add(listener);
+  return () => ownershipLostListeners.delete(listener);
+}
+
+function stopHeartbeat() {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
 
 async function readLock() {
   try {
@@ -36,8 +54,17 @@ function startHeartbeat() {
     heartbeatInFlight = (async () => {
       try {
         if (isForeignFresh(await readLock())) {
-          if (owner) logger.warn('Outra instância assumiu o bot: esta não vai mais responder.');
+          if (!owner) return;
           owner = false;
+          stopHeartbeat();
+          logger.warn('Outra instância assumiu o bot: desconectando o WhatsApp desta para não duplicar respostas.');
+          for (const listener of ownershipLostListeners) {
+            try {
+              listener();
+            } catch (error) {
+              logger.warn(`Falha ao reagir à perda da instância: ${error.message}`);
+            }
+          }
           return;
         }
         owner = true;
@@ -97,4 +124,4 @@ export function isInstanceOwner() {
   return owner;
 }
 
-export default { claimInstance, releaseInstance, isInstanceOwner };
+export default { claimInstance, releaseInstance, isInstanceOwner, onOwnershipLost };
