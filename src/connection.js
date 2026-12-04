@@ -53,6 +53,15 @@ let sessionClear = null;
 // explícito de QR/pareamento volta a abrir socket. Sem isso o keep-alive do
 // `/on` reabre a conexão a cada 30s com credenciais mortas e o 401 vira loop.
 let sessionInvalidated = false;
+// 500 é o código que o Baileys usa quando não reconhece o motivo do stream:
+// pode ser só um tropeço de rede. Só descartamos a sessão depois de insistir.
+let badSessionAttempts = 0;
+const MAX_BAD_SESSION_RETRIES = 2;
+const BAD_SESSION_RECONNECT_MS = 10_000;
+
+export function shouldRetryBadSession(statusCode, attempts = badSessionAttempts) {
+  return statusCode === DisconnectReason.badSession && attempts < MAX_BAD_SESSION_RETRIES;
+}
 
 /** Descarta a sessão e espera a limpeza terminar antes de qualquer reconexão. */
 function invalidateSession(authState) {
@@ -170,6 +179,7 @@ function handleConnectionUpdate(sock, update) {
 
   if (connection === 'open') {
     reconnectAttempts = 0;
+    badSessionAttempts = 0;
     setConnection('open');
     setMe({
       id: sock.user?.id || null,
@@ -189,6 +199,20 @@ function handleConnectionUpdate(sock, update) {
     const reason = lastDisconnect?.error?.message || 'conexão encerrada';
 
     const banned = statusCode === DisconnectReason.forbidden;
+    if (shouldRetryBadSession(statusCode)) {
+      // Código 500 sem motivo claro (o Baileys usa 500 como "desconhecido"):
+      // reconectar antes de apagar credenciais que podem estar boas.
+      badSessionAttempts += 1;
+      logger.warn(
+        `Conexão caiu com 500 (motivo não identificado). Reconectando em ${BAD_SESSION_RECONNECT_MS / 1000}s ` +
+        `(tentativa ${badSessionAttempts}/${MAX_BAD_SESSION_RETRIES}).`
+      );
+      setConnection('reconnecting', new Error(reason));
+      auth?.flushNow?.().catch(() => {});
+      if (!stopping) scheduleReconnect(BAD_SESSION_RECONNECT_MS);
+      return;
+    }
+
     if (banned || statusCode === DisconnectReason.loggedOut || statusCode === DisconnectReason.badSession) {
       // Sessão inválida não se recupera reconectando. Descartar o socket e o
       // estado em memória é obrigatório: sem isso o próximo pareamento reusa
@@ -386,7 +410,9 @@ export async function logout() {
   } catch (error) {
     logger.warn(`Logout no WhatsApp falhou (seguindo com limpeza local): ${error.message}`);
   }
-  await clearSession();
+  // A limpeza fala com o armazenamento (e ele demora): o painel responde na
+  // hora e quem for parear de novo espera `sessionClear` em getAuth().
+  clearSession().catch(error => logger.warn(`Falha ao limpar a sessão: ${error.message}`));
   setConnection('logged_out', new Error('Desconectado pelo painel.'));
   stopping = false;
   logger.warn('Sessão do WhatsApp desconectada pelo painel');

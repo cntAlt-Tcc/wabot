@@ -165,18 +165,20 @@ export function createRemoteAuthState({
       dirty.clear();
       creds = initAuthCreds();
       credsDirty = false;
-      await remove(`${folder}/keys`).catch(() => {});
-      await remove(credsPath).catch(() => {});
+      await Promise.all([
+        remove(`${folder}/keys`).catch(() => {}),
+        remove(credsPath).catch(() => {})
+      ]);
 
       // O DELETE pode responder OK sem apagar o arquivo (depende da forma de
       // URL que o host aceitou) e a leitura de conferência pode não enxergar o
       // mesmo arquivo que a conexão enxerga. Gravar credenciais novas é o único
       // caminho que sai limpo nos dois casos: sem isso o próximo boot recarrega
       // a sessão morta e o bot volta no 401 em loop, sem parear outro número.
-      await write(credsPath, JSON.stringify(creds, BufferJSON.replacer)).catch(error => onError(error));
-      for (const type of previousCategories) {
-        await write(keysPath(type), '{}').catch(error => onError(error));
-      }
+      await Promise.all([
+        write(credsPath, JSON.stringify(creds, BufferJSON.replacer)).catch(error => onError(error)),
+        ...previousCategories.map(type => write(keysPath(type), '{}').catch(error => onError(error)))
+      ]);
     },
     async stats() {
       return {

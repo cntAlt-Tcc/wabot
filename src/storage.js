@@ -125,8 +125,11 @@ async function request(path, options = {}, retry = true) {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
   } catch (error) {
-    // GETs são idempotentes e o host hiberna: uma repetição costuma passar.
-    const retriable = retry && (!options.method || options.method === 'GET');
+    // GET/PUT/DELETE são idempotentes e o host hiberna: uma repetição costuma
+    // passar. Sem isso uma gravação que estourou o tempo derrubava a trava da
+    // instância e as credenciais da sessão.
+    const method = (options.method || 'GET').toUpperCase();
+    const retriable = retry && ['GET', 'PUT', 'DELETE'].includes(method);
     if (retriable) return request(path, options, false);
     const motivo = isTimeout(error) ? `tempo esgotado (${REQUEST_TIMEOUT_MS}ms)` : error.message;
     throw new Error(`Falha ao falar com o armazenamento: ${motivo}`);
