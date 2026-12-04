@@ -8,6 +8,7 @@ import {
   createSticker,
   downloadMediaFromMessage,
   downloadViewOnceMedia,
+  rememberViewOnceMessage,
   normalizeProfilePhoto,
   MAX_STICKER_BYTES
 } from '../src/utils/media.js';
@@ -88,6 +89,56 @@ test('revelar recusa mensagem que não é de visualização única', async () =>
   await assert.rejects(
     downloadViewOnceMedia({ message: { imageMessage: { url: 'https://exemplo' } } }),
     /visualização única/
+  );
+});
+
+// Se a detecção falhar, o erro é "Marque ou responda..."; quando a mídia é
+// encontrada o Baileys reclama da URL ausente. Isso separa as duas etapas.
+const FOUND_MEDIA = /No valid media URL/;
+
+function quoted(quotedMessage, stanzaId = 'ABC') {
+  return {
+    message: {
+      extendedTextMessage: { text: '.revelar', contextInfo: { stanzaId, quotedMessage } }
+    }
+  };
+}
+
+test('revelar encontra a mídia citada em embrulhos aninhados', async () => {
+  await assert.rejects(
+    downloadViewOnceMedia(quoted({
+      ephemeralMessage: {
+        message: {
+          viewOnceMessageV2: {
+            message: { documentWithCaptionMessage: { message: { imageMessage: {} } } }
+          }
+        }
+      }
+    })),
+    FOUND_MEDIA
+  );
+});
+
+test('revelar aceita a citação achatada, sem embrulho de visualização única', async () => {
+  await assert.rejects(
+    downloadViewOnceMedia(quoted({ imageMessage: { viewOnce: true } })),
+    FOUND_MEDIA
+  );
+});
+
+test('revelar usa a mídia guardada quando a citação vem sem conteúdo', async () => {
+  rememberViewOnceMessage({
+    key: { id: 'GUARDADA' },
+    message: { viewOnceMessageV2: { message: { videoMessage: {} } } }
+  });
+
+  await assert.rejects(
+    downloadViewOnceMedia(quoted({ viewOnceMessageV2: { message: {} } }, 'GUARDADA')),
+    FOUND_MEDIA
+  );
+  await assert.rejects(
+    downloadViewOnceMedia(quoted({}, 'DESCONHECIDA')),
+    /Marque ou responda/
   );
 });
 
