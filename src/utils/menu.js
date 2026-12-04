@@ -1,11 +1,36 @@
-const BORDER_TOP = '╭━─━─────────────━─━╮';
-const BORDER_BOTTOM = '╰━─━─────────────━─━╯';
+const BOX_TOP = '╭━─━─────────────━─━╮';
+const BOX_BOTTOM = '╰━─━─────────────━─━╯';
+const HEADER_WIDTH = 19;
+const ITEM_PREFIX = '┃⤷ ';
+const ITEM_CONTINUATION = '┃   ';
+const LINE_WIDTH = 58;
 const MENU_COMMANDS = new Set(['menu', 'menumemb', 'menuadm', 'menudono']);
 
 const CATEGORY_ORDER = {
   member: ['BÁSICO', 'MÍDIA E FIGURINHAS', 'UTILIDADES'],
   admin: ['GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS', 'CONFIGURAÇÃO DO GRUPO', 'IMAGENS DE ENTRADA E SAÍDA', 'INFORMAÇÕES DO GRUPO', 'MÍDIA DO GRUPO'],
   owner: ['PERSONALIZAÇÃO', 'WHATSAPP', 'DONOS', 'IMAGENS', 'SISTEMA']
+};
+
+const CATEGORY_EMOJI = {
+  'BÁSICO': '🩸',
+  'MÍDIA E FIGURINHAS': '🎨',
+  'UTILIDADES': '🧰',
+  'GERENCIAMENTO DE MEMBROS': '👥',
+  'MODERAÇÃO': '⚠️',
+  'CONTROLE DO GRUPO': '🔒',
+  'RESPOSTAS AUTOMÁTICAS': '🤖',
+  'CONFIGURAÇÃO DO GRUPO': '⚙️',
+  'IMAGENS DE ENTRADA E SAÍDA': '🖼️',
+  'INFORMAÇÕES DO GRUPO': 'ℹ️',
+  'MÍDIA DO GRUPO': '📷',
+  'PERSONALIZAÇÃO': '🩸',
+  'WHATSAPP': '💬',
+  'DONOS': '👑',
+  'IMAGENS': '🖼️',
+  'SISTEMA': '🛠️',
+  'MENUS': '🗂️',
+  'OUTROS': '📦'
 };
 
 const COMMAND_CATEGORIES = {
@@ -91,57 +116,55 @@ export function menuDetails({ pushName, message, now = new Date() }) {
   };
 }
 
+function centered(text) {
+  const pad = Math.max(2, Math.floor((HEADER_WIDTH - [...text].length) / 2));
+  return `┃${' '.repeat(pad)}${text}`;
+}
+
 function header({ botName, ownerName, userName, time, ping }) {
   return [
-    BORDER_TOP,
-    `╰╮ _${botName || 'WaBot'} / By ${ownerName || 'Dono'}_`,
-    `> ${time || formatTime()} | ${userName || 'Usuário'} | Ping: ${ping || 'indisponível'}`,
-    BORDER_BOTTOM
+    BOX_TOP,
+    centered(`*_${botName || 'WaBot'} / By ${ownerName || 'Dono'}_*`),
+    centered(`_${time || formatTime()} / ${userName || 'Usuário'} / Ping: ${ping || 'indisponível'}_`),
+    BOX_BOTTOM
   ].join('\n');
 }
 
-function renderSections(sections) {
+function wrapItem(item) {
   const lines = [];
-  for (const section of sections.filter(item => item.items.length)) {
-    if (lines.length) lines.push('┃');
-    lines.push(`┃ ✦ *${section.title}*`);
-    for (const item of section.items) {
-      const words = item.split(/\s+/);
-      let line = '┃  ›';
-      for (const word of words) {
-        if (line.length + word.length + 1 > 58 && line !== '┃  ›') {
-          lines.push(line);
-          line = '┃    ';
-        }
-        line += `${line.endsWith(' ') ? '' : ' '}${word}`;
-      }
+  let line = ITEM_PREFIX;
+  for (const word of item.split(/\s+/)) {
+    if (line.length + word.length > LINE_WIDTH) {
       lines.push(line);
+      line = ITEM_CONTINUATION;
     }
+    line += `${line.endsWith(' ') ? '' : ' '}${word}`;
   }
+  lines.push(line);
+  return lines;
+}
+
+function sectionLines({ title, items }) {
+  const lines = [BOX_TOP, `╰╮ _${CATEGORY_EMOJI[title] || CATEGORY_EMOJI.OUTROS}${title}_`, BOX_TOP];
+  for (const item of items) lines.push(...wrapItem(item));
+  lines.push(BOX_BOTTOM);
   return lines;
 }
 
 export function renderMenu({ botName, ownerName = 'Dono', userName, time, ping, sections, navigation }) {
-  if (!sections.length && navigation?.length) {
-    return [
-      header({ botName, ownerName, userName, time, ping }),
-      '',
-      BORDER_TOP,
-      `┃${navigation.join(' | ')}`,
-      BORDER_BOTTOM
-    ].join('\n');
+  const visible = sections.filter(section => section.items.length);
+  const blocks = visible.map(sectionLines);
+  if (!blocks.length && navigation?.length) blocks.push(sectionLines({ title: 'MENUS', items: navigation }));
+
+  const top = header({ botName, ownerName, userName, time, ping });
+  if (!blocks.length) return top;
+
+  const body = [];
+  for (const block of blocks) {
+    if (body.length) body.push('');
+    body.push(...block);
   }
-
-  const content = renderSections(sections);
-  if (!content.length) return header({ botName, ownerName, userName, time, ping });
-
-  return [
-    header({ botName, ownerName, userName, time, ping }),
-    '',
-    BORDER_TOP,
-    ...content,
-    BORDER_BOTTOM
-  ].join('\n');
+  return [top, '', ...body].join('\n');
 }
 
 /** Gera listas categorizadas pelo registro para o menu refletir os comandos ativos. */
