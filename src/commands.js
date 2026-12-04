@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import logger from './logger.js';
+import { createProgressReporter } from './utils/progress.js';
 
 export const SCOPES = ['member', 'admin', 'owner'];
 
@@ -52,6 +53,12 @@ export async function loadCommands(dir = defaultDir) {
 
   // Importar em paralelo: com dezenas de comandos, um a um atrasa a primeira
   // mensagem depois de conectar. Promise.all preserva a ordem dos jobs.
+  const total = jobs.length;
+  logger.info(`Carregando comandos... (${total} arquivos)`);
+  let done = 0;
+  const report = createProgressReporter(total, line => logger.info(line));
+  report(0);
+
   const loaded = await Promise.all(jobs.map(async ({ scope, file }) => {
     const fullPath = path.join(dir, scope, file);
     try {
@@ -63,6 +70,9 @@ export async function loadCommands(dir = defaultDir) {
       return { entry: toEntry(command, scope, path.relative(process.cwd(), fullPath)) };
     } catch (error) {
       return { error: { file: `${scope}/${file}`, message: error.message } };
+    } finally {
+      done += 1;
+      report(done);
     }
   }));
 
