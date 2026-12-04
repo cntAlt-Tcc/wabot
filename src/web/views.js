@@ -70,7 +70,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=6" />
+  <link rel="stylesheet" href="/static/panel.css?v=7" />
 </head>
 <body>
   <header class="topbar">
@@ -147,7 +147,12 @@ export function panelPage({ botName = 'WaBot' } = {}) {
       </article>
 
       <article class="card logs-card">
-        <h2>Logs <button id="logs-clear" class="ghost tiny" type="button">limpar</button></h2>
+        <h2>Logs
+          <span class="logs-actions">
+            <button id="logs-copy" class="ghost tiny" type="button">copiar</button>
+            <button id="logs-clear" class="ghost tiny" type="button">limpar</button>
+          </span>
+        </h2>
         <pre id="logs" class="logs"></pre>
       </article>
     </section>
@@ -202,7 +207,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
     </section>
   </main>
 
-  <script src="/static/panel.js?v=6"></script>
+  <script src="/static/panel.js?v=7"></script>
 </body>
 </html>`;
 }
