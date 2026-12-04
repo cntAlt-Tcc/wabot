@@ -8,7 +8,9 @@ import logger from './logger.js';
 
 let startupPromise;
 let instanceRetryTimer;
-const INSTANCE_RETRY_MS = 30_000;
+let waitingNotice = false;
+let prepared = false;
+const INSTANCE_RETRY_MS = 5_000;
 
 // Duas instâncias conectadas com a mesma sessão se derrubam em loop: quando
 // outra assume a trava, esta encerra o socket em vez de brigar por ele.
@@ -38,20 +40,28 @@ async function boot() {
     return null;
   });
 
-  try {
-    await ensureRootFolder();
-    logger.info('Pasta remota do bot verificada');
-  } catch (error) {
-    logger.warn(`Armazenamento indisponível na subida (pasta raiz): ${error.message}`);
+  // Só na primeira tentativa: enquanto a trava está presa o boot repete a cada
+  // 5s e não precisa reescrever a pasta nem repetir o log.
+  if (!prepared) {
+    try {
+      await ensureRootFolder();
+      logger.info('Pasta remota do bot verificada');
+      prepared = true;
+    } catch (error) {
+      logger.warn(`Armazenamento indisponível na subida (pasta raiz): ${error.message}`);
+    }
   }
 
   const claim = await claimInstance();
   if (!claim.ok) {
     const heartbeatAge = Math.max(0, Math.round((Date.now() - Number(claim.owner.at || 0)) / 1000));
-    logger.warn(
-      `Outra instância (${claim.owner.id}) está ativa (último sinal há ${heartbeatAge}s): ` +
-      'esta não vai conectar.'
-    );
+    if (!waitingNotice) {
+      waitingNotice = true;
+      logger.warn(
+        `Outra instância (${claim.owner.id}) está ativa (último sinal há ${heartbeatAge}s): ` +
+        'aguardando a trava liberar para conectar.'
+      );
+    }
     if (!instanceRetryTimer) {
       instanceRetryTimer = setTimeout(() => {
         instanceRetryTimer = undefined;
@@ -61,6 +71,11 @@ async function boot() {
       instanceRetryTimer.unref?.();
     }
     return;
+  }
+
+  if (waitingNotice) {
+    waitingNotice = false;
+    logger.info('Trava liberada: esta instância vai conectar.');
   }
 
   await commands;
