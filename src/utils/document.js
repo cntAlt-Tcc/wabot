@@ -26,6 +26,7 @@ export function createDocument(name, defaultFactory, {
   let chain = Promise.resolve();
   let retryDelay = flushDelayMs;
   let lastFlushAt = 0;
+  let flushError = null;
 
   function defaults() {
     return typeof defaultFactory === 'function' ? defaultFactory() : structuredClone(defaultFactory);
@@ -65,7 +66,9 @@ export function createDocument(name, defaultFactory, {
         await store.writeJsonDocument(name, snapshot);
         retryDelay = flushDelayMs;
         lastFlushAt = now();
+        flushError = null;
       } catch (error) {
+        flushError = error;
         dirty = true;
         log.warn(`Falha ao gravar ${name}: ${error.message}`);
         retryDelay = Math.min(Math.max(retryDelay * 2, flushDelayMs), MAX_RETRY_DELAY_MS);
@@ -75,11 +78,20 @@ export function createDocument(name, defaultFactory, {
     return chain;
   }
 
+  async function flushNow() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    await flush();
+    if (flushError) throw flushError;
+  }
+
   function info() {
     return { name, loaded, dirty, lastFlushAt };
   }
 
-  const document = { read, update, flush, info, get isDirty() { return dirty; } };
+  const document = { read, update, flush, flushNow, info, get isDirty() { return dirty; } };
   registry.add(document);
   return document;
 }
@@ -96,6 +108,8 @@ export function createGroupDocument(groupId) {
     antilinkAction: 'delete',
     welcome: false,
     welcomeText: '',
+    leave: false,
+    leaveText: '',
     onlyAdmins: false,
     muted: {},
     createdAt: new Date().toISOString()

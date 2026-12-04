@@ -65,6 +65,20 @@ test('falha de gravação mantém o documento sujo e repete depois', async () =>
   assert.deepEqual(JSON.parse(store.files.get('config.json')), { prefix: '?' });
 });
 
+test('flushNow propaga falha de persistência e permite tentar novamente', async () => {
+  const store = fakeStore();
+  const document = createDocument('imagem.json', () => ({ data: '' }), { store, log: silent });
+  store.failNext();
+  await document.update(current => { current.data = 'imagem'; });
+
+  await assert.rejects(document.flushNow(), /host fora do ar/);
+  assert.equal(document.isDirty, true);
+
+  await document.flushNow();
+  assert.equal(document.isDirty, false);
+  assert.deepEqual(JSON.parse(store.files.get('imagem.json')), { data: 'imagem' });
+});
+
 test('várias atualizações seguidas viram uma única gravação', async () => {
   const store = fakeStore();
   let writes = 0;

@@ -64,7 +64,7 @@ porque o disco do Render é efêmero. Não existe banco local.
 - `src/handler.js` — pipeline de `messages.upsert`: filtra status/broadcast,
   desembrulha ephemeral/viewOnce, extrai texto, resolve remetente, aplica
   regras do grupo (mute, anti-link, somente admins), trata AFK e chama o
-  roteador. `group-participants.update` dispara boas-vindas.
+  roteador. `group-participants.update` envia mensagens de entrada e saída.
 - `src/commands.js` — carrega `src/commands/<escopo>/*.js`. **O escopo vem da
   pasta** (`member`, `admin`, `owner`) e é aplicado pelo roteador; o comando
   não repete a checagem. Aliases duplicados são erro de carregamento.
@@ -72,12 +72,16 @@ porque o disco do Render é efêmero. Não existe banco local.
   erro do handler virando resposta amigável.
 - `src/utils/document.js` — `createDocument(name, defaults)`: cache em memória,
   escrita serializada em background, retry com backoff, `flushAllDocuments()`
-  para o shutdown. **Toda** persistência passa por aqui (ou pelo
+  para o shutdown e `flushNow()` para gravações que precisam confirmar a
+  persistência antes de responder. **Toda** persistência passa por aqui (ou pelo
   `remote-auth-state`).
+- `src/utils/images.js` — persiste imagens JPEG/PNG/WebP do menu, boas-vindas e
+  saída em documentos remotos separados; o disco efêmero da Render não é usado.
 - `src/web/app.js` — rotas: `/`, `/on` (keep-alive + start), `/painel`,
   `/painel/login`, `/painel/logout`, `/api/status`, `/api/logs`,
-  `/api/settings`, `/api/connect/pairing`, `/api/connect/qr`,
-  `/api/disconnect`. Tudo exceto login/health exige cookie assinado.
+  `/api/settings`, `/api/settings/images/:kind`, `/api/connect/pairing`,
+  `/api/connect/qr`, `/api/disconnect`. Tudo exceto login/health exige cookie
+  assinado.
 - `src/web/auth.js` — cookie HMAC (`exp.assinatura`), comparação de senha em
   tempo constante, rate limit de login por IP em memória.
 - `src/web/public/` — CSS e JS do painel (polling de status/logs a cada 2–3s).
@@ -128,6 +132,5 @@ porque o disco do Render é efêmero. Não existe banco local.
   conectada e cada comando é executado duas vezes.
 - **Dedupe de mensagem:** `alreadyHandled()` descarta o mesmo `key.id` vindo de
   dois sockets ou de `notify` + `append`.
-- **Menu:** `utils/menu.js` usa a moldura do bot de referência
-  (`Bot Refencia/nazu-bot-main.zip`); submenus são `menumemb`, `menuadm`,
-  `menudono` e os itens saem do registro (`commandItems`).
+- **Menu:** as listas saem do registro (`commandItems`) e omitem comandos de
+  navegação (`menu`, `menumemb`, `menuadm`, `menudono`), sem seção de atalhos.

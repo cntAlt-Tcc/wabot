@@ -1,39 +1,32 @@
-import { renderMenu } from '../../utils/menu.js';
-import { getStatus } from '../../runtime.js';
-import { formatDuration } from '../../utils/format.js';
+import { commandItems, renderMenu } from '../../utils/menu.js';
+import { getImage } from '../../utils/images.js';
 
 export default {
   name: 'menu',
   description: 'Mostra o menu de comandos do bot',
   commands: ['menu', 'ajuda', 'help'],
   usage: '{prefix}menu',
-  handle: async ({ reply, prefix, settings, registry, pushName }) => {
-    const status = getStatus();
+  handle: async ({ reply, send, message, prefix, settings, registry, pushName, isAdmin, isOwner }) => {
+    const sections = [
+      { title: 'MEMBROS', items: commandItems(registry, 'member', prefix) }
+    ];
+    if (isAdmin || isOwner) {
+      sections.push({ title: 'ADMINISTRAÇÃO', items: commandItems(registry, 'admin', prefix) });
+    }
+    if (isOwner) {
+      sections.push({ title: 'DONO', items: commandItems(registry, 'owner', prefix) });
+    }
 
-    const text = renderMenu({
+    const caption = renderMenu({
       botName: settings.botName,
       userName: pushName || 'Usuário',
-      sections: [
-        {
-          title: 'MENU PRINCIPAL',
-          items: [
-            `${prefix}menumemb`,
-            `${prefix}menuadm`,
-            `${prefix}menudono`,
-            `${prefix}ping`
-          ]
-        },
-        {
-          title: 'STATUS',
-          items: [
-            `Online há ${formatDuration(status.uptimeSeconds)}`,
-            `Conexão: ${status.connection}`,
-            `Comandos: ${registry.list.length}`
-          ]
-        }
-      ]
+      sections
     });
-
-    await reply(text);
+    const image = await getImage('menu');
+    if (image) {
+      await send({ image: image.buffer, mimetype: image.mimeType, caption }, { quoted: message });
+      return;
+    }
+    await reply(caption);
   }
 };

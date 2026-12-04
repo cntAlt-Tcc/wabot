@@ -70,7 +70,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=5" />
+  <link rel="stylesheet" href="/static/panel.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -151,6 +151,42 @@ export function panelPage({ botName = 'WaBot' } = {}) {
       </article>
     </section>
 
+    <section class="card">
+      <h2>Imagens do WhatsApp</h2>
+      <p class="muted">As imagens são salvas na API remota e permanecem disponíveis após reinícios da Render. Boas-vindas e saída usam a mesma imagem em todos os grupos.</p>
+      <div class="image-settings">
+        <div class="image-setting">
+          <label for="image-menu-file">Imagem do menu</label>
+          <input id="image-menu-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-menu-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-menu-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-menu-clear">Remover</button>
+          </div>
+        </div>
+        <div class="image-setting">
+          <label for="image-welcome-file">Imagem de boas-vindas</label>
+          <input id="image-welcome-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-welcome-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-welcome-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-welcome-clear">Remover</button>
+          </div>
+        </div>
+        <div class="image-setting">
+          <label for="image-leave-file">Imagem de saída</label>
+          <input id="image-leave-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-leave-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-leave-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-leave-clear">Remover</button>
+          </div>
+        </div>
+      </div>
+      <p id="images-feedback" class="feedback"></p>
+      <p class="hint">Limite: 2 MB por imagem. Também é possível responder a uma imagem no WhatsApp com <code>/imagem menu</code>, <code>/imagem boasvindas</code> ou <code>/imagem saida</code>.</p>
+    </section>
+
     <section class="card storage">
       <h2>Armazenamento (apifile)</h2>
       <div class="stat-row"><span>Pasta remota</span><strong id="st-root">-</strong></div>
@@ -165,7 +201,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
     </section>
   </main>
 
-  <script src="/static/panel.js?v=5"></script>
+  <script src="/static/panel.js?v=6"></script>
 </body>
 </html>`;
 }

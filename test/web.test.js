@@ -86,6 +86,7 @@ test('senha certa cria cookie e libera o painel', async () => {
   const html = await panel.text();
   assert.match(html, /Conectar número/);
   assert.match(html, /Configurações/);
+  assert.match(html, /Imagens do WhatsApp/);
   assert.match(html, /Logs/);
   assert.match(html, /Armazenamento/);
 });
@@ -101,6 +102,7 @@ test('/api/status devolve status, configurações e armazenamento', async () => 
   assert.equal(body.settings.prefix, '/');
   assert.equal(body.settings.botName, 'WaBot');
   assert.ok(body.settings.ownerNumbers.includes('5511999999999'));
+  assert.deepEqual(body.images, { menu: false, welcome: false, leave: false });
   assert.equal(body.storage.root, '/wabot');
 });
 
@@ -134,6 +136,43 @@ test('prefixo com mais de 3 caracteres é recusado', async () => {
   const { cookie } = await login();
   const response = await postJson('/api/settings', { prefix: '....' }, cookie);
   assert.equal(response.status, 400);
+});
+
+test('upload de imagem grava remotamente e permite remover pelo painel', async () => {
+  const { cookie } = await login();
+  const image = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+  const upload = await fetch(`${base}/api/settings/images/menu`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'image/jpeg' },
+    body: image
+  });
+  assert.equal(upload.status, 200);
+  assert.equal((await upload.json()).image.mimeType, 'image/jpeg');
+
+  await settings.flushSettings();
+  const stored = JSON.parse(api.files.get('/wabot/images/menu.json'));
+  assert.equal(Buffer.from(stored.data, 'base64').toString('hex'), image.toString('hex'));
+
+  const status = await (await get('/api/status', cookie)).json();
+  assert.equal(status.images.menu, true);
+
+  const removed = await fetch(`${base}/api/settings/images/menu`, {
+    method: 'DELETE',
+    headers: { cookie }
+  });
+  assert.equal(removed.status, 200);
+  assert.equal((await removed.json()).images.menu, false);
+});
+
+test('upload recusa dados que não correspondem a uma imagem permitida', async () => {
+  const { cookie } = await login();
+  const response = await fetch(`${base}/api/settings/images/menu`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'image/png' },
+    body: Buffer.from('não é PNG')
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Formato inválido/);
 });
 
 test('/api/logs devolve apenas linhas novas', async () => {

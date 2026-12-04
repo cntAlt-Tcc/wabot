@@ -102,6 +102,20 @@
       state.settingsLoaded = true;
     }
 
+    if (data.images) {
+      for (const kind of ['menu', 'welcome', 'leave']) {
+        const status = $(`image-${kind}-status`);
+        const clear = $(`image-${kind}-clear`);
+        status.textContent = data.images[kind] ? 'Imagem configurada' : 'Sem imagem configurada';
+        clear.disabled = !data.images[kind];
+      }
+    } else if (data.imageError) {
+      for (const kind of ['menu', 'welcome', 'leave']) {
+        $(`image-${kind}-status`).textContent = 'Não foi possível consultar';
+      }
+      setFeedback('images-feedback', `Falha ao consultar imagens: ${data.imageError}`, 'error');
+    }
+
     if (data.storage) {
       $('st-root').textContent = data.storage.root;
       const problems = [data.storage.lastError, data.storage.lastFolderError].filter(Boolean);
@@ -231,6 +245,49 @@
       setFeedback('settings-feedback', `Erro: ${error.message}`, 'error');
     }
   });
+
+  for (const kind of ['menu', 'welcome', 'leave']) {
+    const upload = $(`image-${kind}-upload`);
+    const clear = $(`image-${kind}-clear`);
+    const input = $(`image-${kind}-file`);
+
+    upload.addEventListener('click', withBusy(upload, async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        setFeedback('images-feedback', 'Selecione uma imagem antes de enviar.', 'error');
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        setFeedback('images-feedback', 'A imagem deve ter no máximo 2 MB.', 'error');
+        return;
+      }
+
+      setFeedback('images-feedback', 'Enviando imagem...');
+      try {
+        await api(`/api/settings/images/${kind}`, {
+          method: 'POST',
+          headers: { 'content-type': file.type },
+          body: file
+        });
+        input.value = '';
+        setFeedback('images-feedback', 'Imagem salva no armazenamento remoto.', 'ok');
+        await refreshStatus();
+      } catch (error) {
+        setFeedback('images-feedback', `Erro: ${error.message}`, 'error');
+      }
+    }));
+
+    clear.addEventListener('click', withBusy(clear, async () => {
+      setFeedback('images-feedback', 'Removendo imagem...');
+      try {
+        await api(`/api/settings/images/${kind}`, { method: 'DELETE' });
+        setFeedback('images-feedback', 'Imagem removida.', 'ok');
+        await refreshStatus();
+      } catch (error) {
+        setFeedback('images-feedback', `Erro: ${error.message}`, 'error');
+      }
+    }));
+  }
 
   $('storage-test').addEventListener('click', withBusy($('storage-test'), async () => {
     const output = $('storage-output');

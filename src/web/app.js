@@ -17,6 +17,7 @@ import {
 } from './auth.js';
 import { loginPage, panelPage } from './views.js';
 import { startConnection, restartForQr, requestPairingCode, logout, authStats } from '../connection.js';
+import { IMAGE_KINDS, MAX_IMAGE_BYTES, imageStatuses, removeImage, saveImage } from '../utils/images.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -120,12 +121,21 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
   app.get('/api/status', auth, async (_request, response) => {
     const status = getStatus();
     const settings = await readSettings().catch(() => null);
+    let images = null;
+    let imageError = null;
+    try {
+      images = await imageStatuses();
+    } catch (error) {
+      imageError = error.message;
+    }
     const session = await authStats();
     if (session) status.auth = { ...status.auth, ...session };
     response.json({
       ok: true,
       status,
       settings,
+      images,
+      imageError,
       storage: {
         root: STORAGE_ROOT,
         ok: !storageStatus.lastError,
@@ -166,6 +176,36 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
     });
 
     response.json({ ok: true, settings });
+  });
+
+  const imageBody = express.raw({
+    type: ['image/jpeg', 'image/png', 'image/webp'],
+    limit: MAX_IMAGE_BYTES
+  });
+
+  app.post('/api/settings/images/:kind', auth, imageBody, async (request, response) => {
+    const { kind } = request.params;
+    if (!IMAGE_KINDS.includes(kind)) {
+      response.status(400).json({ ok: false, error: 'Tipo de imagem inválido.' });
+      return;
+    }
+    if (!Buffer.isBuffer(request.body)) {
+      response.status(400).json({ ok: false, error: 'Envie uma imagem JPEG, PNG ou WebP.' });
+      return;
+    }
+
+    const image = await saveImage(kind, request.body, request.headers['content-type']);
+    response.json({ ok: true, image });
+  });
+
+  app.delete('/api/settings/images/:kind', auth, async (request, response) => {
+    const { kind } = request.params;
+    if (!IMAGE_KINDS.includes(kind)) {
+      response.status(400).json({ ok: false, error: 'Tipo de imagem inválido.' });
+      return;
+    }
+    await removeImage(kind);
+    response.json({ ok: true, images: await imageStatuses() });
   });
 
   // Diagnóstico: grava, lê de volta e apaga um arquivo, mostrando cada passo.
@@ -275,7 +315,11 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
 
   app.use((error, _request, response, _next) => {
     logger.error(`Erro no painel: ${error.message}`);
-    response.status(500).json({ ok: false, error: 'erro interno' });
+    const status = error.status === 413 ? 413 : Number(error.statusCode) || 500;
+    response.status(status).json({
+      ok: false,
+      error: status >= 500 ? 'erro interno' : error.message
+    });
   });
 
   return app;

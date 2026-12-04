@@ -2,18 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMenu, commandItems } from '../src/utils/menu.js';
 
-test('menu usa a moldura do bot de referência', () => {
+test('menu tem apresentação clara com seções separadas', () => {
   const texto = renderMenu({
     botName: 'WaBot',
     userName: 'Vitor',
     sections: [{ title: 'MENU PRINCIPAL', items: ['.menumemb', '.menuadm'] }]
   });
 
-  assert.match(texto, /╭┈⊰ 🌸 『 \*WaBot\* 』/);
-  assert.match(texto, /┊Olá, \*Vitor\*!/);
-  assert.match(texto, /╭┈❪🍧ฺꕸ▸ \*MENU PRINCIPAL\*/);
-  assert.match(texto, /┊•\.̇𖥨֗🍓⭟\.menumemb/);
-  assert.match(texto, /╰─┈┈┈┈┈◜❁◞┈┈┈┈┈─╯/);
+  assert.match(texto, /🤖 \*WaBot\*/);
+  assert.match(texto, /Olá, \*Vitor\*!/);
+  assert.match(texto, /┌─「 \*MENU PRINCIPAL\* 」/);
+  assert.match(texto, /│  \.menumemb/);
 });
 
 test('seção vazia não aparece', () => {
@@ -26,11 +25,13 @@ test('seção vazia não aparece', () => {
   assert.ok(texto.includes('CHEIA'));
 });
 
-test('itens vêm do registro, sem o próprio menu', () => {
+test('itens vêm do registro, sem o próprio menu nem atalhos de menus', () => {
   const registry = {
     list: [
       { name: 'ping', scope: 'member', aliases: ['ping'] },
       { name: 'menu', scope: 'member', aliases: ['menu', 'ajuda'] },
+      { name: 'menumemb', scope: 'member', aliases: ['menumemb'] },
+      { name: 'menuadm', scope: 'member', aliases: ['menuadm'] },
       { name: 'ban', scope: 'admin', aliases: ['ban'] }
     ]
   };

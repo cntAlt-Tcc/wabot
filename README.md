@@ -15,6 +15,7 @@ A ideia é a mesma do seu bot de Discord: um único processo Node que fica onlin
 - **Sessão do WhatsApp persistida na API** (`/wabot/auth/...`). O `useMultiFileAuthState` do Baileys não serve no Render porque o disco some a cada deploy.
 - **Comandos por pasta** (`member`, `admin`, `owner`) com permissão automática.
 - **Estado remoto** em JSON: configurações, grupos, AFK, logs e runtime.
+- **Recursos nativos do WhatsApp**: administração de grupos, menções e mensagens de entrada/saída com imagens personalizadas.
 
 ## Como o estado é guardado
 
@@ -33,6 +34,9 @@ Layout na pasta `/wabot`:
 | `auth/keys/<tipo>.json` | chaves Signal (uma por categoria) |
 | `config.json` | nome, prefixo, donos, modo self, marcar como lido |
 | `groups/<id>.json` | anti-link, boas-vindas, silenciados, somente admins |
+| `images/menu.json` | imagem usada no menu |
+| `images/welcome.json` | imagem usada quando alguém entra em um grupo |
+| `images/leave.json` | imagem usada quando alguém sai de um grupo |
 | `afk.json` | membros ausentes |
 | `runtime.json` | último start e status |
 | `logs/bot.log` | últimas linhas de log |
@@ -81,8 +85,13 @@ Prefixo padrão `/` (mude no painel ou com `/setprefix`).
 **Administração (grupo, admin ou dono)**
 `/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/mute @membro` `/unmute @membro` `/ban @membro` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
 
+**Administração de grupo**
+`/welcome saida on|off|set <texto>` `/link` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/hidetag [mensagem]`
+
 **Dono**
-`/setprefix <novo>` `/setname <nome>` `/addowner <número|@membro>` `/delowner <número|@membro>` `/selfmode on|off` `/stats` `/logs [n]` `/restart` `/logout`
+`/setprefix <novo>` `/setname <nome>` `/imagem menu|boasvindas|saida` (respondendo a uma imagem) `/addowner <número|@membro>` `/delowner <número|@membro>` `/selfmode on|off` `/stats` `/logs [n]` `/restart` `/logout`
+
+No painel, em **Imagens do WhatsApp**, envie imagens JPEG, PNG ou WebP de até 2 MB para o menu, boas-vindas e saída. As imagens são mantidas na API remota, não no disco efêmero da Render. Também podem ser definidas respondendo à imagem no WhatsApp com `/imagem menu`, `/imagem boasvindas` ou `/imagem saida`. A imagem de boas-vindas e a de saída são compartilhadas por todos os grupos; a ativação e os textos continuam configuráveis por grupo.
 
 ## Criar um comando novo
 

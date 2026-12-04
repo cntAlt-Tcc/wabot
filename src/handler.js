@@ -8,6 +8,7 @@ import { countMessage, countCommand } from './runtime.js';
 import logger from './logger.js';
 import { extractText, isIgnorableContent, contextInfo } from './utils/message.js';
 import { getAfk, clearAfk } from './utils/afk.js';
+import { getImage } from './utils/images.js';
 
 const GROUP_CACHE_TTL_MS = 60_000;
 const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
@@ -215,24 +216,31 @@ async function handleParticipants(sock, update) {
   if (!jid || !participants?.length) return;
   invalidateGroupMetadata(jid);
 
-  if (action !== 'add') return;
+  if (action !== 'add' && action !== 'remove') return;
 
   const doc = groupDocument(jid);
   const settings = await doc.read();
-  if (!settings.welcome) return;
+  const isWelcome = action === 'add';
+  if (!settings[isWelcome ? 'welcome' : 'leave']) return;
 
   const metadata = await getGroupMetadata(sock, jid);
   const groupName = metadata?.subject || 'grupo';
+  const type = isWelcome ? 'welcome' : 'leave';
+  const template = settings[isWelcome ? 'welcomeText' : 'leaveText']
+    || (isWelcome ? '👋 Seja bem-vindo(a), @{numero}!' : '👋 {nome} saiu do grupo.');
+  const image = await getImage(type);
 
   for (const participant of participants) {
     const jidParticipant = typeof participant === 'string' ? participant : participant.id;
     const number = jidNumber(jidParticipant);
-    const template = settings.welcomeText || '👋 Seja bem-vindo(a), @{numero}!';
     const text = template
       .replaceAll('{numero}', number)
       .replaceAll('{grupo}', groupName)
       .replaceAll('{nome}', number);
-    await sock.sendMessage(jid, { text, mentions: [jidParticipant] }).catch(() => {});
+    const content = image
+      ? { image: image.buffer, mimetype: image.mimeType, caption: text, mentions: [jidParticipant] }
+      : { text, mentions: [jidParticipant] };
+    await sock.sendMessage(jid, content);
   }
 }
 

@@ -9,10 +9,7 @@ export default {
     await reply(renderMenu({
       botName: settings.botName,
       userName: pushName || 'Usuário',
-      sections: [
-        { title: 'INFORMAÇÕES', items: commandItems(registry, 'member', prefix) },
-        { title: 'ATALHOS', items: [`${prefix}menu`, `${prefix}menuadm`, `${prefix}menudono`] }
-      ]
+      sections: [{ title: 'MEMBROS', items: commandItems(registry, 'member', prefix) }]
     }));
   }
 };

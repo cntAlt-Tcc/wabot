@@ -123,6 +123,13 @@ button.tiny { padding: 5px 10px; font-size: 12px; }
 .muted { color: var(--muted); font-size: 13px; }
 .hidden { display: none !important; }
 
+.image-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 16px; }
+.image-setting { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(8, 13, 20, 0.45); }
+.image-setting label { margin-bottom: 8px; color: var(--text); font-weight: 600; }
+.image-setting input[type=file] { width: 100%; color: var(--muted); font-size: 12px; }
+.image-setting .muted { display: block; min-height: 18px; margin-top: 8px; }
+.image-setting .actions { margin-top: 10px; }
+
 .logs {
   margin: 0; height: 320px; overflow: auto; background: #060b12; border: 1px solid #16222f;
   border-radius: 12px; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
