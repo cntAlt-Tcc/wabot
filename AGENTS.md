@@ -168,3 +168,9 @@ porque o disco do Render é efêmero. Não existe banco local.
 - **Registro de comandos**: `commands.getRegistry()` é memoizado e aquecido no
   `boot()`; os arquivos são importados em paralelo (`Promise.all`). Sem isso a
   primeira mensagem depois de conectar esperava todos os imports em série.
+
+## Log do carregamento
+
+`loadCommands` anuncia `Carregando comandos... (N arquivos)` e imprime uma barra a
+cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
+`createProgressReporter`), terminando em `Comandos carregados: N (X com erro)`.
