@@ -329,6 +329,32 @@
     $('logs').innerHTML = '';
   });
 
+  $('logs-copy').addEventListener('click', async () => {
+    const button = $('logs-copy');
+    const text = $('logs').innerText.trim();
+    if (!text) {
+      button.textContent = 'sem logs';
+      setTimeout(() => { button.textContent = 'copiar'; }, 1500);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fora de HTTPS a API de área de transferência não existe: cópia manual.
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+    button.textContent = 'copiado!';
+    setTimeout(() => { button.textContent = 'copiar'; }, 1500);
+  });
+
   refreshStatus();
   refreshLogs();
   setInterval(refreshStatus, 3000);
