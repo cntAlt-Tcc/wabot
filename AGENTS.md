@@ -189,3 +189,11 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - **`revelar`**: além do cache em memória, `utils/view-once-store.js` guarda o
   descritivo da mídia (url, directPath, mediaKey em base64) em `viewonce.json`,
   então o comando funciona depois de restart/deploy enquanto a URL valer (12 h).
+
+## Trava de instância e menu principal
+
+- `utils/instance.js`: heartbeat de **10s** e trava considerada morta após **40s**
+  (`STALE_MS`). O boot tenta de novo a cada **5s** e loga o aviso uma vez só.
+  Assim, depois de um deploy/hibernate o bot conecta em ~40s no pior caso, em vez
+  de ~90s. `releaseInstance()` no SIGTERM libera a trava na hora.
+- `renderMainMenu` não tem linha em branco entre o cabeçalho e a caixa dos menus.

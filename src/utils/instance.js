@@ -2,8 +2,10 @@ import storage from '../storage.js';
 import logger from '../logger.js';
 
 const FILE = 'instance.json';
-const HEARTBEAT_MS = 30_000;
-const STALE_MS = 90_000;
+// Heartbeat curto e expiração curta: no Render a instância antiga morre no
+// deploy e a nova não pode ficar 90s esperando a trava velha expirar.
+const HEARTBEAT_MS = 10_000;
+const STALE_MS = 40_000;
 const id = `${process.env.RENDER_INSTANCE_ID || 'local'}-${Math.random().toString(36).slice(2, 8)}`;
 
 let timer = null;
