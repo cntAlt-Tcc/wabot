@@ -182,8 +182,11 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
   e `welcomeText`/`leaveText` do documento do grupo). `.welcome` continua.
 - **`setdono [nome]`**: muda `settings.ownerName` (o "By ..." do menu). Antes
   `setdono` era apelido de `addowner`; o alias foi movido.
-- **`figucomaudio`** (`stickercomaudio`, `somaudio`, `sa`): vídeo de até 3 min →
-  vídeo nota (`ptv: true`), que é como o WhatsApp entrega "figurinha com áudio".
+- **`figucomaudio`** (`audiosticker`, `figurinhasom`, `stickercomaudio`, `somaudio`,
+  `sa`): responde a um **áudio** e envia a figurinha com som. O Baileys não tem
+  esses campos, então `patchEncoders()` acrescenta `audioMessage` (tag 210) ao
+  `StickerMessage` e `audioStickerMessage` (1074) ao `Message` e o envio usa
+  `socket.relayMessage`. O patch é idempotente (Symbol) e coberto por teste.
 - **Categorias do menu** agora curtas e em caixa de título: `Gerenciamento / Membros`,
   `Moderação / Punições`, `Entrada e saída / Imagens` etc.
 - **`revelar`**: além do cache em memória, `utils/view-once-store.js` guarda o
