@@ -174,3 +174,18 @@ porque o disco do Render é efêmero. Não existe banco local.
 `loadCommands` anuncia `Carregando comandos... (N arquivos)` e imprime uma barra a
 cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 `createProgressReporter`), terminando em `Comandos carregados: N (X com erro)`.
+
+## Comandos de entrada/saída, dono e figurinha com áudio
+
+- **Boas-vindas/saída**: `bvon`, `bvoff`, `bvtexto [texto]`, `saidaon`, `saidaoff`,
+  `saidatexto [texto]` (lógica em `utils/greetings.js`; chaves `welcome`/`leave`
+  e `welcomeText`/`leaveText` do documento do grupo). `.welcome` continua.
+- **`setdono [nome]`**: muda `settings.ownerName` (o "By ..." do menu). Antes
+  `setdono` era apelido de `addowner`; o alias foi movido.
+- **`figucomaudio`** (`stickercomaudio`, `somaudio`, `sa`): vídeo de até 3 min →
+  vídeo nota (`ptv: true`), que é como o WhatsApp entrega "figurinha com áudio".
+- **Categorias do menu** agora curtas e em caixa de título: `Gerenciamento / Membros`,
+  `Moderação / Punições`, `Entrada e saída / Imagens` etc.
+- **`revelar`**: além do cache em memória, `utils/view-once-store.js` guarda o
+  descritivo da mídia (url, directPath, mediaKey em base64) em `viewonce.json`,
+  então o comando funciona depois de restart/deploy enquanto a URL valer (12 h).

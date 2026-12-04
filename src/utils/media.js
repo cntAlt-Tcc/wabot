@@ -1,6 +1,8 @@
 import { downloadContentFromMessage } from 'baileys';
 import sharp from 'sharp';
 import { contextInfo, unwrap } from './message.js';
+import { getViewOnceMedia, saveViewOnceMedia } from './view-once-store.js';
+import logger from '../logger.js';
 
 export const MAX_MEDIA_INPUT_BYTES = 5 * 1024 * 1024;
 export const MAX_STICKER_BYTES = 100 * 1024;
@@ -99,6 +101,32 @@ export function rememberViewOnceMessage(message) {
   while (viewOnceCache.size > VIEW_ONCE_CACHE_LIMIT) {
     viewOnceCache.delete(viewOnceCache.keys().next().value);
   }
+
+  saveViewOnceMedia(id, descriptorOf(media)).catch(error => {
+    logger.warn(`Falha ao guardar a visualização única: ${error.message}`);
+  });
+}
+
+function descriptorOf({ type, media }) {
+  return {
+    type,
+    mimetype: media.mimetype || '',
+    url: media.url || '',
+    directPath: media.directPath || '',
+    mediaKey: media.mediaKey ? Buffer.from(media.mediaKey).toString('base64') : ''
+  };
+}
+
+function fromDescriptor(item) {
+  return {
+    type: item.type,
+    media: {
+      url: item.url || undefined,
+      directPath: item.directPath || undefined,
+      mediaKey: item.mediaKey ? Buffer.from(item.mediaKey, 'base64') : undefined,
+      mimetype: item.mimetype
+    }
+  };
 }
 
 function cachedViewOnce(stanzaId) {
@@ -124,7 +152,11 @@ export async function downloadViewOnceMedia(message) {
   const targets = [];
 
   // A cópia guardada quando a mensagem chegou vem primeiro: a citação costuma
-  // chegar sem url/directPath depois que a mídia foi aberta.
+  // chegar sem url/directPath depois que a mídia foi aberta. A versão em
+  // armazenamento sobrevive a restart/deploy; a de memória é mais rápida.
+  const persisted = await getViewOnceMedia(info.stanzaId).catch(() => null);
+  if (persisted) targets.push(fromDescriptor(persisted));
+
   const storedMedia = mediaOf(cachedViewOnce(info.stanzaId) || {});
   if (storedMedia) targets.push(storedMedia);
 
