@@ -42,7 +42,7 @@ test('aliases não se repetem e são minúsculos', () => {
 test('comandos essenciais existem', () => {
   for (const name of [
     'menu', 'ping', 'id', 'antilink', 'ban', 'welcome', 'setprefix', 'logout',
-    'stats', 'image', 'hidetag', 'link', 'setgroupname', 'setgroupdesc',
+    'stats', 'fotomenu', 'hidetag', 'link', 'setgroupname', 'setgroupdesc',
     'poll', 'groupmode', 'warn', 'unwarn', 'warns', 'autoreply',
     'sticker', 'toimage', 'smeme', 'flipsticker', 'qr', 'setgrouppic', 'resetlink', 'add', 'autoread',
     'block', 'unblock', 'groups', 'welcomeimage', 'leaveimage',
@@ -50,4 +50,11 @@ test('comandos essenciais existem', () => {
   ]) {
     assert.ok(registry.byName.has(name), `faltou o comando ${name}`);
   }
+});
+
+test('getRegistry devolve sempre o mesmo registro (memoizado)', async () => {
+  const { getRegistry } = await import('../src/commands.js');
+  const primeiro = await getRegistry();
+  const segundo = await getRegistry();
+  assert.equal(primeiro, segundo);
 });

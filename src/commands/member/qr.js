@@ -6,7 +6,7 @@ export default {
   name: 'qr',
   description: 'Gera um QR Code a partir de um texto ou link',
   commands: ['qr', 'fazer_qr'],
-  usage: '{prefix}fazer_qr <texto ou link>',
+  usage: '{prefix}fazer_qr [texto]',
   handle: async ({ fullArgs, prefix, reply, send, message }) => {
     const value = fullArgs.trim();
     if (!value || value.length > MAX_QR_TEXT_LENGTH) {

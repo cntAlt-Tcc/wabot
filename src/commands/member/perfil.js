@@ -8,7 +8,7 @@ export default {
   name: 'perfil',
   description: 'Mostra as informações de um membro',
   commands: ['perfil', 'profile', 'quem'],
-  usage: '{prefix}perfil @membro',
+  usage: '{prefix}perfil [user]',
   groupOnly: true,
   handle: async ({ reply, message, groupMetadata, groupDoc, sender, settings, pushName }) => {
     const target = resolveTarget({ message }) || { jid: sender.jid, number: sender.number };

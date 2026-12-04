@@ -10,6 +10,7 @@ const document = createDocument('config.json', () => ({
   ownerLids: [],
   selfMode: false,
   readMessages: false,
+  botEnabled: true,
   createdAt: new Date().toISOString()
 }));
 
@@ -32,6 +33,7 @@ async function readSettings() {
     ownerLids: normalizeList(stored.ownerLids),
     selfMode: Boolean(stored.selfMode),
     readMessages: Boolean(stored.readMessages),
+    botEnabled: stored.botEnabled !== false,
     createdAt: stored.createdAt
   };
 }
@@ -46,6 +48,7 @@ async function updateSettings(mutator) {
       ownerLids: normalizeList(current.ownerLids),
       selfMode: Boolean(current.selfMode),
       readMessages: Boolean(current.readMessages),
+      botEnabled: current.botEnabled !== false,
       createdAt: current.createdAt || new Date().toISOString()
     };
     const output = mutator(merged) || merged;
@@ -57,6 +60,7 @@ async function updateSettings(mutator) {
       ownerLids: normalizeList(output.ownerLids),
       selfMode: Boolean(output.selfMode),
       readMessages: Boolean(output.readMessages),
+      botEnabled: output.botEnabled !== false,
       createdAt: output.createdAt,
       updatedAt: new Date().toISOString()
     });

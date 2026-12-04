@@ -4,7 +4,7 @@ export default {
   name: 'delete',
   description: 'Apaga a mensagem que você respondeu',
   commands: ['delete', 'del', 'apagar'],
-  usage: '{prefix}delete (respondendo uma mensagem)',
+  usage: '{prefix}delete [responda]',
   groupOnly: true,
   handle: async ({ reply, message, socket, jid, prefix }) => {
     const info = contextInfo(message);

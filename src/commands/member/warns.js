@@ -4,7 +4,7 @@ export default {
   name: 'warns',
   description: 'Consulta advertências de um membro neste grupo',
   commands: ['warns', 'advertencias'],
-  usage: '{prefix}warns [@membro]',
+  usage: '{prefix}warns [user]',
   groupOnly: true,
   handle: async ({ reply, message, groupDoc, sender }) => {
     const target = resolveTarget({ message });

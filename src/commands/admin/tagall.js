@@ -2,7 +2,7 @@ export default {
   name: 'tagall',
   description: 'Menciona todos os membros do grupo',
   commands: ['tagall', 'todos'],
-  usage: '{prefix}tagall [mensagem]',
+  usage: '{prefix}tagall [texto]',
   groupOnly: true,
   handle: async ({ reply, groupMetadata, fullArgs }) => {
     const participants = groupMetadata?.participants || [];

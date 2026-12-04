@@ -4,7 +4,7 @@ export default {
   name: 'warn',
   description: 'Registra uma advertência para um membro do grupo',
   commands: ['warn', 'advertir'],
-  usage: '{prefix}warn @membro [motivo]',
+  usage: '{prefix}warn [user]',
   groupOnly: true,
   handle: async ({ reply, message, groupDoc, prefix }) => {
     const target = resolveTarget({ message });

@@ -1,4 +1,4 @@
-import { loadCommands } from './commands.js';
+import { getRegistry } from './commands.js';
 import { dispatchCommand } from './dispatch.js';
 import { readSettings, updateSettings } from './settings.js';
 import { createGroupDocument } from './utils/document.js';
@@ -28,12 +28,8 @@ const floodWarnings = new Map();
 const recentMessages = new Map();
 const groupCache = new Map();
 const groupDocs = new Map();
-let registryPromise;
 
-function getRegistry() {
-  if (!registryPromise) registryPromise = loadCommands();
-  return registryPromise;
-}
+
 
 function groupDocument(jid) {
   if (!groupDocs.has(jid)) {

@@ -177,6 +177,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
       current.ownerName = ownerName || current.ownerName;
       current.prefix = prefix || current.prefix;
       if (Array.isArray(body.ownerNumbers)) current.ownerNumbers = body.ownerNumbers;
+      if (typeof body.botEnabled === 'boolean') current.botEnabled = body.botEnabled;
       if (typeof body.selfMode === 'boolean') current.selfMode = body.selfMode;
       if (typeof body.readMessages === 'boolean') current.readMessages = body.readMessages;
     });

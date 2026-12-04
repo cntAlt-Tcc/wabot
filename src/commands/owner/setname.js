@@ -4,7 +4,7 @@ export default {
   name: 'setname',
   description: 'Troca o nome do bot usado nas mensagens',
   commands: ['setname', 'nomebot'],
-  usage: '{prefix}setname <nome>',
+  usage: '{prefix}setname [nome]',
   handle: async ({ reply, fullArgs, prefix }) => {
     const name = fullArgs.trim();
     if (!name || name.length > 40) {

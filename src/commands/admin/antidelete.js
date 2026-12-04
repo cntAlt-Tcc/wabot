@@ -2,7 +2,7 @@ export default {
   name: 'antidelete',
   description: 'Reenvia mensagens apagadas no grupo',
   commands: ['antidelete', 'x9', 'antiapagar'],
-  usage: '{prefix}antidelete on|off',
+  usage: '{prefix}antidelete [on/off]',
   groupOnly: true,
   handle: async ({ reply, args, groupDoc, prefix }) => {
     const option = (args[0] || '').toLowerCase();

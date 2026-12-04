@@ -2,7 +2,7 @@ export default {
   name: 'setgroupname',
   description: 'Altera o nome do grupo',
   commands: ['setgroupname', 'nomegrupo'],
-  usage: '{prefix}setgroupname <nome>',
+  usage: '{prefix}setgroupname [nome]',
   groupOnly: true,
   handle: async ({ reply, socket, jid, fullArgs, isBotAdmin, prefix }) => {
     const name = fullArgs.trim();

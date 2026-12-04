@@ -97,6 +97,7 @@
       $('f-ownerName').value = data.settings.ownerName || '';
       $('f-prefix').value = data.settings.prefix || '';
       $('f-ownerNumbers').value = (data.settings.ownerNumbers || []).join(', ');
+      $('f-botEnabled').checked = data.settings.botEnabled !== false;
       $('f-selfMode').checked = Boolean(data.settings.selfMode);
       $('f-readMessages').checked = Boolean(data.settings.readMessages);
       $('bot-name').textContent = data.settings.botName || 'WaBot';
@@ -235,6 +236,7 @@
       ownerName: $('f-ownerName').value.trim(),
       prefix: $('f-prefix').value.trim(),
       ownerNumbers: $('f-ownerNumbers').value.split(',').map(value => value.replace(/\D/g, '')).filter(Boolean),
+      botEnabled: $('f-botEnabled').checked,
       selfMode: $('f-selfMode').checked,
       readMessages: $('f-readMessages').checked
     };

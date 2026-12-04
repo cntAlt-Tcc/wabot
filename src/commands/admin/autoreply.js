@@ -6,7 +6,7 @@ export default {
   name: 'autoreply',
   description: 'Configura respostas automáticas para frases exatas no grupo',
   commands: ['autoreply', 'respostaauto'],
-  usage: '{prefix}autoreply on|off|list|add <gatilho> | <resposta>|remove <gatilho>',
+  usage: '{prefix}autoreply [on/off]',
   groupOnly: true,
   handle: async ({ reply, args, fullArgs, groupDoc, prefix }) => {
     const action = (args[0] || '').toLowerCase();

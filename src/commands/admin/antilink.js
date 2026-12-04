@@ -2,7 +2,7 @@ export default {
   name: 'antilink',
   description: 'Apaga links enviados por membros',
   commands: ['antilink'],
-  usage: '{prefix}antilink on|off',
+  usage: '{prefix}antilink [on/off]',
   groupOnly: true,
   handle: async ({ reply, args, groupDoc, prefix }) => {
     const option = (args[0] || '').toLowerCase();

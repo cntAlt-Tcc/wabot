@@ -2,7 +2,7 @@ export default {
   name: 'welcome',
   description: 'Configura mensagens de entrada e saída do grupo',
   commands: ['welcome', 'boasvindas'],
-  usage: '{prefix}welcome on|off|set <texto> ou {prefix}welcome saida on|off|set <texto>',
+  usage: '{prefix}welcome [on/off/set]',
   groupOnly: true,
   handle: async ({ reply, args, fullArgs, groupDoc, prefix }) => {
     const isLeave = ['saida', 'leave'].includes((args[0] || '').toLowerCase());

@@ -4,7 +4,7 @@ export default {
   name: 'setgrouppic',
   description: 'Altera a foto do grupo usando uma imagem',
   commands: ['setgrouppic', 'fotogrupo', 'foto_grupo'],
-  usage: '{prefix}setgrouppic (enviando ou respondendo a uma imagem)',
+  usage: '{prefix}setgrouppic [imagem]',
   groupOnly: true,
   handle: async ({ message, reply, socket, jid, isBotAdmin }) => {
     if (!isBotAdmin) {

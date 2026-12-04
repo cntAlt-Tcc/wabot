@@ -4,7 +4,7 @@ export default {
   name: 'promote',
   description: 'Promove um membro a administrador',
   commands: ['promote', 'promover'],
-  usage: '{prefix}promote @membro',
+  usage: '{prefix}promote [user]',
   groupOnly: true,
   handle: async ({ reply, message, socket, jid, prefix, isBotAdmin }) => {
     const target = resolveTarget({ message });
