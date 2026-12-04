@@ -65,12 +65,16 @@ function invalidateSession(authState) {
 async function clearSession() {
   // Mesmo sem estado em memória há credenciais remotas a sobrescrever: senão
   // desconectar num processo recém-iniciado deixaria a sessão antiga gravada.
-  const current = auth || createStorageAuthState({
-    onError: error => logger.warn(`Autenticação: falha ao gravar no armazenamento (${error.message})`)
-  });
-  auth = null;
+  if (!auth) {
+    auth = createStorageAuthState({
+      onError: error => logger.warn(`Autenticação: falha ao gravar no armazenamento (${error.message})`)
+    });
+  }
+  // Depois do clear o estado em memória é a fonte da verdade: recarregar do
+  // arquivo traria de volta a sessão que acabou de ser descartada (e outra
+  // instância do bot pode reescrevê-la a qualquer momento).
   authReady = null;
-  return invalidateSession(current);
+  return invalidateSession(auth);
 }
 
 async function getAuth() {
@@ -199,14 +203,14 @@ function handleConnectionUpdate(sock, update) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      const stale = auth;
-      auth = null;
+      // O estado em memória é reaproveitado já limpo: reler o arquivo depois
+      // disso é o que trazia a sessão morta de volta na reconexão.
       authReady = null;
       setConnection('logged_out', new Error(mensagem));
       logger.warn(banned
         ? `${mensagem} (código ${statusCode})`
         : `${mensagem} (código ${statusCode} — sessão removida no WhatsApp ou outra conexão usando estas credenciais)`);
-      invalidateSession(stale);
+      invalidateSession(auth);
       return;
     }
 

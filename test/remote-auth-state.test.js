@@ -112,16 +112,21 @@ test('falha de gravação mantém o documento sujo para nova tentativa', async (
   assert.ok(attempts >= 2);
 });
 
-test('clear apaga credenciais e devolve credenciais novas', async () => {
+test('clear deixa credenciais novas gravadas e devolve credenciais novas', async () => {
   const store = memoryStore();
   const auth = createRemoteAuthState({ ...store, flushDelayMs: 10 });
-  await auth.getState();
+  const first = await auth.getState();
+  first.creds.registered = true;
   await auth.saveCreds();
   await auth.flushNow();
   assert.ok(store.files.has('auth/creds.json'));
 
   await auth.clear();
-  assert.equal(store.files.has('auth/creds.json'), false);
+
+  // O arquivo é reescrito com credenciais novas: apagar sozinho não bastava,
+  // porque o host pode responder OK ao DELETE e manter o conteúdo antigo.
+  const stored = JSON.parse(store.files.get('auth/creds.json'), BufferJSON.reviver);
+  assert.equal(stored.registered, false);
 
   const state = await auth.getState();
   assert.ok(state.creds);
