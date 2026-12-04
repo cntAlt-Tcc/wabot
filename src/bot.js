@@ -3,6 +3,7 @@ import { startConnection, stopConnection, flushAuth } from './connection.js';
 import { flushAllDocuments } from './utils/document.js';
 import { getStatus } from './runtime.js';
 import { claimInstance, releaseInstance, onOwnershipLost } from './utils/instance.js';
+import { getRegistry } from './commands.js';
 import logger from './logger.js';
 
 let startupPromise;
@@ -63,7 +64,8 @@ async function boot() {
   }
 
   await commands;
-  await startConnection();
+  // BOT_SKIP_CONNECT permite subir o painel sem WhatsApp (testes e diagnóstico).
+  if (process.env.BOT_SKIP_CONNECT !== '1') await startConnection();
 
   try {
     await writeFile('runtime.json', JSON.stringify({
