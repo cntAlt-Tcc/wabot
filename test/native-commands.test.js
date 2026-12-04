@@ -7,6 +7,11 @@ import unwarnCommand from '../src/commands/admin/unwarn.js';
 import warnsCommand from '../src/commands/member/warns.js';
 import autoReplyCommand from '../src/commands/admin/autoreply.js';
 import { handleAutoReply } from '../src/handler.js';
+import { dispatchCommand } from '../src/dispatch.js';
+import sharp from 'sharp';
+import qrCommand from '../src/commands/member/qr.js';
+import addCommand from '../src/commands/admin/add.js';
+import resetLinkCommand from '../src/commands/admin/resetlink.js';
 
 function fakeGroupDoc() {
   const data = { onlyAdmins: false, warnings: {} };
@@ -142,4 +147,89 @@ test('admin cadastra e remove gatilho de resposta automática', async () => {
   });
   assert.deepEqual(groupDoc.data.autoReplies, []);
   assert.equal(replies.length, 2);
+});
+
+test('grupo aceita aliases diretos para abrir e fechar', async () => {
+  const groupDoc = fakeGroupDoc();
+  const updates = [];
+  const replies = [];
+  const entry = {
+    name: 'groupmode',
+    scope: 'admin',
+    groupOnly: true,
+    handle: groupModeCommand.handle
+  };
+  await dispatchCommand({
+    text: '/fechar_time',
+    registry: { byAlias: new Map([['fechar_time', entry]]) },
+    context: {
+      reply: async value => replies.push(value),
+      groupDoc,
+      socket: { groupSettingUpdate: async (...args) => updates.push(args) },
+      jid: 'grupo@g.us',
+      isBotAdmin: true,
+      isAdmin: true,
+      isOwner: false,
+      isGroup: true,
+      prefix: '/'
+    },
+    logger: { error: assert.fail }
+  });
+
+  assert.deepEqual(updates, [['grupo@g.us', 'announcement']]);
+  assert.equal(groupDoc.data.onlyAdmins, true);
+  assert.match(replies[0], /Grupo fechado/);
+});
+
+test('adicionar membro valida número e confirma o resultado do WhatsApp', async () => {
+  const updates = [];
+  const replies = [];
+  await addCommand.handle({
+    reply: async (...args) => replies.push(args),
+    args: ['5511999999999'],
+    message: {},
+    socket: {
+      user: { id: '5511888888888@s.whatsapp.net' },
+      groupParticipantsUpdate: async (...args) => {
+        updates.push(args);
+        return [{ status: '200', jid: '5511999999999@s.whatsapp.net' }];
+      }
+    },
+    jid: 'grupo@g.us',
+    isBotAdmin: true,
+    prefix: '/'
+  });
+
+  assert.deepEqual(updates, [['grupo@g.us', ['5511999999999@s.whatsapp.net'], 'add']]);
+  assert.deepEqual(replies[0][1].mentions, ['5511999999999@s.whatsapp.net']);
+});
+
+test('redefinir link retorna o convite renovado', async () => {
+  const replies = [];
+  let revokedFor;
+  await resetLinkCommand.handle({
+    reply: async value => replies.push(value),
+    socket: { groupRevokeInvite: async jid => { revokedFor = jid; return 'novo-codigo'; } },
+    jid: 'grupo@g.us',
+    isBotAdmin: true
+  });
+
+  assert.equal(revokedFor, 'grupo@g.us');
+  assert.match(replies[0], /https:\/\/chat\.whatsapp\.com\/novo-codigo/);
+});
+
+test('QR gera PNG localmente e envia a legenda esperada', async () => {
+  let sent;
+  await qrCommand.handle({
+    fullArgs: 'https://exemplo.com',
+    prefix: '/',
+    reply: async () => assert.fail('não deveria rejeitar o texto'),
+    send: async (...args) => { sent = args; },
+    message: { key: { id: 'm1' } }
+  });
+  const metadata = await sharp(sent[0].image).metadata();
+
+  assert.equal(metadata.format, 'png');
+  assert.equal(sent[0].caption, '📱 QR Code gerado.');
+  assert.equal(sent[1].quoted.key.id, 'm1');
 });

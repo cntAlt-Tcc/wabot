@@ -43,7 +43,9 @@ test('comandos essenciais existem', () => {
   for (const name of [
     'menu', 'ping', 'id', 'antilink', 'ban', 'welcome', 'setprefix', 'logout',
     'stats', 'image', 'hidetag', 'link', 'setgroupname', 'setgroupdesc',
-    'poll', 'groupmode', 'warn', 'unwarn', 'warns', 'autoreply'
+    'poll', 'groupmode', 'warn', 'unwarn', 'warns', 'autoreply',
+    'sticker', 'toimage', 'smeme', 'flipsticker', 'qr', 'setgrouppic', 'resetlink', 'add', 'autoread',
+    'block', 'unblock', 'groups'
   ]) {
     assert.ok(registry.byName.has(name), `faltou o comando ${name}`);
   }
