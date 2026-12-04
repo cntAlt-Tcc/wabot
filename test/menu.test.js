@@ -7,8 +7,8 @@ const registry = {
     { name: 'ping', scope: 'member', aliases: ['ping'], usage: '{prefix}ping' },
     { name: 'menu', scope: 'member', aliases: ['menu', 'ajuda'], usage: '{prefix}menu' },
     { name: 'menumemb', scope: 'member', aliases: ['menumemb'], usage: '{prefix}menumemb' },
-    { name: 'mute', scope: 'admin', aliases: ['mute'], usage: '{prefix}mute @membro' },
-    { name: 'ban', scope: 'admin', aliases: ['ban'], usage: '{prefix}ban @membro' },
+    { name: 'mute', scope: 'admin', aliases: ['mute'], usage: '{prefix}mute [user]' },
+    { name: 'ban', scope: 'admin', aliases: ['ban'], usage: '{prefix}ban [user]' },
     { name: 'groupinfo', scope: 'admin', aliases: ['groupinfo'], usage: '{prefix}groupinfo' },
     { name: 'setprefix', scope: 'owner', aliases: ['setprefix'], usage: '{prefix}setprefix' }
   ]
@@ -40,7 +40,7 @@ test('submenu usa título de categoria com subtítulo e itens ⤷', () => {
     sections: commandSections(registry, 'owner', '.')
   });
 
-  assert.match(texto, /╭━─━─────────────━─━╮\n╰╮ _🩸PERSONALIZAÇÃO \/ Sync_\n╭━─━─────────────━─━╮\n┃⤷ \.setprefix/);
+  assert.match(texto, /╭━─━─────────────━─━╮\n╰╮ _🩸Personalização \/ Sync_\n╭━─━─────────────━─━╮\n┃⤷ \.setprefix/);
   assert.match(texto, /┃⤷ \.setprefix\n╰━─━─────────────━─━╯/);
   // sem caixa de atalhos
   assert.doesNotMatch(texto, /┃\.menudono \|/);
@@ -58,17 +58,17 @@ test('seção vazia não aparece', () => {
 
 test('itens vêm do registro, sem os comandos de menu', () => {
   assert.deepEqual(commandItems(registry, 'member', '/'), ['/ping']);
-  assert.deepEqual(commandItems(registry, 'admin', '.'), ['.mute @membro', '.ban @membro', '.groupinfo']);
+  assert.deepEqual(commandItems(registry, 'admin', '.'), ['.mute [user]', '.ban [user]', '.groupinfo']);
   assert.deepEqual(commandItems(registry, 'owner', '.'), ['.setprefix']);
 });
 
 test('submenus agrupam por categoria e omitem descrições', () => {
   const sections = commandSections(registry, 'admin', '.');
-  assert.deepEqual(sections.map(section => section.title), ['GERENCIAMENTO DE MEMBROS', 'INFORMAÇÕES DO GRUPO']);
-  assert.deepEqual(sections[0].items, ['.mute @membro', '.ban @membro']);
+  assert.deepEqual(sections.map(section => section.title), ['Gerenciamento', 'Informações']);
+  assert.deepEqual(sections[0].items, ['.mute [user]', '.ban [user]']);
 
   const menu = renderMenu({ botName: 'WaBot', userName: 'Ana', sections });
-  assert.match(menu, /┃⤷ \.mute @membro/);
+  assert.match(menu, /┃⤷ \.mute \[user\]/);
 });
 
 test('menu inclui horário brasileiro e ping aproximado da mensagem recebida', () => {
