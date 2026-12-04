@@ -58,7 +58,10 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
     failures: 0,
     files,
     folders,
-    failNextWrites: 0
+    failNextWrites: 0,
+    // Escritas que devem estourar o tempo do cliente (não respondem).
+    hangNextWrites: 0,
+    hangMs: 2_000
   };
 
   const server = http.createServer(async (request, response) => {
@@ -137,6 +140,10 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
 
     if (url.pathname === '/api/files/' && request.method === 'POST') {
       const body = await readBody(request);
+      if (state.hangNextWrites > 0) {
+        state.hangNextWrites -= 1;
+        await new Promise(resolve => setTimeout(resolve, state.hangMs));
+      }
       if (state.maxBytes > 0 && body.content.length > state.maxBytes) {
         send(413, { success: false, error: 'conteúdo muito grande' });
         return;
@@ -197,6 +204,10 @@ export async function startFakeApi({ username = 'teste', password = 'senha-teste
 
       if (request.method === 'PUT') {
         const body = await readBody(request);
+        if (state.hangNextWrites > 0) {
+          state.hangNextWrites -= 1;
+          await new Promise(resolve => setTimeout(resolve, state.hangMs));
+        }
         if (!files.has(path)) {
           send(404, { success: false, error: 'arquivo não encontrado' });
           return;

@@ -200,3 +200,17 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
   Assim, depois de um deploy/hibernate o bot conecta em ~40s no pior caso, em vez
   de ~90s. `releaseInstance()` no SIGTERM libera a trava na hora.
 - `renderMainMenu` não tem linha em branco entre o cabeçalho e a caixa dos menus.
+
+## Sessão: 500 é retentado antes de apagar credenciais
+
+- O Baileys usa `badSession` (500) como **código genérico** para qualquer
+  `stream:error` que ele não reconhece (`CODE_MAP[reason] || badSession`).
+  Por isso `shouldRetryBadSession()` reconecta 2x (10s) antes de invalidar;
+  só a terceira queda seguida apaga a sessão e pede novo pareamento.
+- `logout()` não espera mais a limpeza do armazenamento: o painel responde na
+  hora (antes estourava 502) e `getAuth()` aguarda `sessionClear` antes de parear.
+- `storage.request` repete **GET, PUT e DELETE** uma vez em caso de tempo
+  esgotado (antes só GET). Isso segura a trava da instância e o creds.json.
+- `instance.writeLock` repete a gravação uma vez, e `claimInstance` confirma a
+  posse 2s depois de escrever (evita duas conexões quando a instância antiga
+  só estava lenta).

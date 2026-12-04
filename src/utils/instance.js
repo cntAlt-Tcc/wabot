@@ -45,7 +45,15 @@ function isForeignFresh(lock) {
 }
 
 async function writeLock() {
-  await storage.writeJsonDocument(FILE, { id, at: Date.now(), pid: process.pid });
+  const lock = { id, at: Date.now(), pid: process.pid };
+  // O host de armazenamento estoura o tempo de vez em quando. Uma nova
+  // tentativa evita que o heartbeat falhe e outra instância assuma a trava.
+  try {
+    await storage.writeJsonDocument(FILE, lock);
+  } catch (error) {
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    await storage.writeJsonDocument(FILE, { ...lock, at: Date.now() });
+  }
 }
 
 function startHeartbeat() {
@@ -99,6 +107,16 @@ export async function claimInstance() {
     // Sem armazenamento não há como coordenar: segue como instância única.
     logger.warn(`Não foi possível registrar a instância: ${error.message}`);
     return { ok: true };
+  }
+
+  // Confirma a posse: se a instância antiga ainda estiver viva (e só lenta),
+  // ela reescreve o próprio id e nós saímos antes de abrir o socket. Duas
+  // conexões com a mesma sessão fazem o WhatsApp derrubar as duas.
+  await new Promise(resolve => setTimeout(resolve, 2_000));
+  const confirm = await readLock().catch(() => null);
+  if (confirm && confirm.id && confirm.id !== id) {
+    owner = false;
+    return { ok: false, owner: confirm };
   }
 
   owner = true;
