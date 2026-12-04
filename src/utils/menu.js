@@ -203,7 +203,7 @@ function sectionBlock({ title, items }) {
 /** Menu principal: cabeçalho + linha com os três submenus. */
 export function renderMainMenu({ prefix = '/', ...details }) {
   const links = ['menudono', 'menumemb', 'menuadm'].map(name => `${prefix}${name}`).join(' | ');
-  return [header(details), '', '', [BOX_TOP, `┃${links}`, BOX_BOTTOM].join('\n')].join('\n');
+  return [header(details), [BOX_TOP, `┃${links}`, BOX_BOTTOM].join('\n')].join('\n');
 }
 
 /** Submenus: um bloco por categoria, sem atalhos de menu. */
