@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMenu, commandItems, commandSections, allSections, menuDetails } from '../src/utils/menu.js';
+import { renderMenu, renderMainMenu, commandItems, commandSections, menuDetails } from '../src/utils/menu.js';
 
 const registry = {
   list: [
@@ -14,26 +14,36 @@ const registry = {
   ]
 };
 
-test('menu usa a moldura com cabeçalho e sem atalhos de menu', () => {
+test('menu principal usa o cabeçalho e a caixa com os três submenus', () => {
+  const texto = renderMainMenu({
+    botName: 'WaBot',
+    ownerName: 'Vitor',
+    userName: 'Ana',
+    time: '21:54',
+    ping: '~40ms',
+    prefix: '.'
+  });
+
+  assert.match(texto, /^╭━─━─────────────━─━╮\n/);
+  assert.match(texto, /┃ +\*_WaBot \/ By Vitor_\*\n/);
+  assert.match(texto, /┃ +_21:54 \/ Ana \/ Ping: ~40ms_\n/);
+  assert.match(texto, /╭━─━─────────────━─━╮\n┃\.menudono \| \.menumemb \| \.menuadm\n╰━─━─────────────━─━╯$/);
+});
+
+test('submenu usa título de categoria com subtítulo e itens ⤷', () => {
   const texto = renderMenu({
     botName: 'WaBot',
     ownerName: 'Vitor',
     userName: 'Ana',
     time: '21:54',
     ping: '~40ms',
-    prefix: '.',
-    totalCommands: 7,
-    sections: allSections(registry, '.')
+    sections: commandSections(registry, 'owner', '.')
   });
 
-  assert.match(texto, /╭━━━〔 🌸 \*WaBot\* _by Vitor_ 〕/);
-  assert.match(texto, /┃ 👤 Ana · 🕐 21:54/);
-  assert.match(texto, /┃ 📡 ~40ms · 🔑 \./);
-  assert.match(texto, /╭━━━〔 🩸 \*BÁSICO\* 〕\n┃ ⤷ \.ping\n╰/);
-  assert.match(texto, /╭━━━〔 👥 \*GERENCIAMENTO DE MEMBROS\* 〕\n┃ ⤷ \.mute @membro\n┃ ⤷ \.ban @membro/);
-  assert.match(texto, /🧩 \*TOTAL\* 〕\n┃ 7 comandos disponíveis/);
-  // nenhum atalho de menu dentro das seções
-  assert.doesNotMatch(texto, /⤷ \.(menu|menumemb|menuadm|menudono)\b/);
+  assert.match(texto, /╭━─━─────────────━─━╮\n╰╮ _🩸PERSONALIZAÇÃO \/ Sync_\n╭━─━─────────────━─━╮\n┃⤷ \.setprefix/);
+  assert.match(texto, /┃⤷ \.setprefix\n╰━─━─────────────━─━╯/);
+  // sem caixa de atalhos
+  assert.doesNotMatch(texto, /┃\.menudono \|/);
 });
 
 test('seção vazia não aparece', () => {
@@ -58,7 +68,7 @@ test('submenus agrupam por categoria e omitem descrições', () => {
   assert.deepEqual(sections[0].items, ['.mute @membro', '.ban @membro']);
 
   const menu = renderMenu({ botName: 'WaBot', userName: 'Ana', sections });
-  assert.match(menu, /┃ ⤷ \.mute @membro/);
+  assert.match(menu, /┃⤷ \.mute @membro/);
 });
 
 test('menu inclui horário brasileiro e ping aproximado da mensagem recebida', () => {

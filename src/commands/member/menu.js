@@ -1,19 +1,17 @@
-import { allSections, menuDetails, renderMenu } from '../../utils/menu.js';
+import { menuDetails, renderMainMenu } from '../../utils/menu.js';
 import { getImage } from '../../utils/images.js';
 
 export default {
   name: 'menu',
-  description: 'Mostra todos os comandos do bot',
+  description: 'Mostra o menu do bot',
   commands: ['menu', 'ajuda', 'help', 'comandos'],
   usage: '{prefix}menu',
-  handle: async ({ send, reply, message, prefix, settings, registry, pushName }) => {
-    const caption = renderMenu({
+  handle: async ({ send, reply, message, prefix, settings, pushName }) => {
+    const caption = renderMainMenu({
       botName: settings.botName,
       ownerName: settings.ownerName,
       ...menuDetails({ pushName, message }),
-      prefix,
-      totalCommands: registry.list.length,
-      sections: allSections(registry, prefix)
+      prefix
     });
 
     const image = await getImage('menu').catch(() => null);

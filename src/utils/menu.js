@@ -1,5 +1,6 @@
-const TOP = '╭━━━';
-const BOTTOM = '╰━━━━━━━━━━━━━━━━━━━━━━';
+const BOX_TOP = '╭━─━─────────────━─━╮';
+const BOX_BOTTOM = '╰━─━─────────────━─━╯';
+const HEADER_WIDTH = 19;
 const MENU_COMMANDS = new Set(['menu', 'menumemb', 'menuadm', 'menudono']);
 
 const CATEGORY_ORDER = {
@@ -30,6 +31,27 @@ const CATEGORY_EMOJI = {
   'IMAGENS': '🖼️',
   'SISTEMA': '🛠️',
   'OUTROS': '📦'
+};
+
+const CATEGORY_SUBTITLE = {
+  'BÁSICO': 'Info',
+  'MÍDIA E FIGURINHAS': 'Mídia',
+  'UTILIDADES': 'Tools',
+  'ESTATÍSTICAS': 'Stats',
+  'GERENCIAMENTO DE MEMBROS': 'Membros',
+  'MODERAÇÃO': 'Punições',
+  'CONTROLE DO GRUPO': 'Regras',
+  'RESPOSTAS AUTOMÁTICAS': 'Auto',
+  'CONFIGURAÇÃO DO GRUPO': 'Config',
+  'IMAGENS DE ENTRADA E SAÍDA': 'Imagens',
+  'INFORMAÇÕES DO GRUPO': 'Info',
+  'MÍDIA DO GRUPO': 'Mídia',
+  'PERSONALIZAÇÃO': 'Sync',
+  'WHATSAPP': 'Config',
+  'DONOS': 'Donos',
+  'IMAGENS': 'Imagens',
+  'SISTEMA': 'Sistema',
+  'OUTROS': 'Outros'
 };
 
 const COMMAND_CATEGORIES = {
@@ -121,29 +143,42 @@ export function menuDetails({ pushName, message, now = new Date() }) {
   };
 }
 
-function box(title, lines) {
-  return [`${TOP}〔 ${title} 〕`, ...lines.map(line => `┃ ${line}`), BOTTOM].join('\n');
+function centered(text) {
+  const pad = Math.max(2, Math.floor((HEADER_WIDTH - [...text].length) / 2));
+  return `┃${' '.repeat(pad)}${text}`;
 }
 
-export function renderMenu({
-  botName, ownerName = 'Dono', userName, time, ping, prefix, totalCommands, sections
-}) {
-  const headerLines = [
-    `👤 ${userName || 'Usuário'} · 🕐 ${time || formatTime()}`,
-    `📡 ${ping || '—'}${prefix ? ` · 🔑 ${prefix}` : ''}`
-  ];
-  const blocks = [box(`🌸 *${botName || 'WaBot'}* _by ${ownerName}_`, headerLines)];
+function header({ botName, ownerName, userName, time, ping }) {
+  return [
+    BOX_TOP,
+    centered(`*_${botName || 'WaBot'} / By ${ownerName || 'Dono'}_*`),
+    centered(`_${time || formatTime()} / ${userName || 'Usuário'} / Ping: ${ping || '—'}_`),
+    BOX_BOTTOM
+  ].join('\n');
+}
 
-  for (const section of sections.filter(item => item.items.length)) {
-    const emoji = CATEGORY_EMOJI[section.title] || CATEGORY_EMOJI.OUTROS;
-    blocks.push(box(`${emoji} *${section.title}*`, section.items.map(item => `⤷ ${item}`)));
-  }
+function sectionBlock({ title, items }) {
+  const emoji = CATEGORY_EMOJI[title] || CATEGORY_EMOJI.OUTROS;
+  const subtitle = CATEGORY_SUBTITLE[title] || 'Comandos';
+  return [
+    BOX_TOP,
+    `╰╮ _${emoji}${title} / ${subtitle}_`,
+    BOX_TOP,
+    ...items.map(item => `┃⤷ ${item}`),
+    BOX_BOTTOM
+  ].join('\n');
+}
 
-  if (totalCommands) {
-    blocks.push(box('🧩 *TOTAL*', [`${totalCommands} comandos disponíveis`]));
-  }
+/** Menu principal: cabeçalho + linha com os três submenus. */
+export function renderMainMenu({ prefix = '/', ...details }) {
+  const links = ['menudono', 'menumemb', 'menuadm'].map(name => `${prefix}${name}`).join(' | ');
+  return [header(details), '', '', [BOX_TOP, `┃${links}`, BOX_BOTTOM].join('\n')].join('\n');
+}
 
-  return blocks.join('\n\n');
+/** Submenus: um bloco por categoria, sem atalhos de menu. */
+export function renderMenu({ sections, ...details }) {
+  const blocks = sections.filter(section => section.items.length).map(sectionBlock);
+  return [header(details), ...blocks].join('\n\n');
 }
 
 /** Lista categorizada do escopo; o menu acompanha o registro de comandos. */
@@ -167,20 +202,8 @@ export function commandSections(registry, scope, prefix) {
     .map(([title, items]) => ({ title, items }));
 }
 
-/** Todos os escopos, mesclando categorias de mesmo nome (menu principal). */
-export function allSections(registry, prefix) {
-  const merged = new Map();
-  for (const scope of ['member', 'admin', 'owner']) {
-    for (const section of commandSections(registry, scope, prefix)) {
-      if (!merged.has(section.title)) merged.set(section.title, []);
-      merged.get(section.title).push(...section.items);
-    }
-  }
-  return [...merged.entries()].map(([title, items]) => ({ title, items }));
-}
-
 export function commandItems(registry, scope, prefix) {
   return commandSections(registry, scope, prefix).flatMap(section => section.items);
 }
 
-export default { renderMenu, commandItems, commandSections, allSections, menuDetails };
+export default { renderMenu, renderMainMenu, commandItems, commandSections, menuDetails };
