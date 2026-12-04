@@ -128,6 +128,33 @@ test('clear apaga credenciais e devolve credenciais novas', async () => {
   assert.equal(state.creds.registered, initAuthCreds().registered);
 });
 
+test('clear grava credenciais novas quando o host não apaga o arquivo', async () => {
+  const store = memoryStore();
+  let removals = 0;
+  const auth = createRemoteAuthState({
+    read: store.read,
+    write: store.write,
+    remove: async () => { removals += 1; },
+    flushDelayMs: 10
+  });
+  const state = await auth.getState();
+  state.creds.registered = true;
+  state.creds.me = { id: '5511999999999:1@s.whatsapp.net' };
+  await auth.saveCreds();
+  await auth.flushNow();
+
+  await auth.clear();
+  assert.ok(removals > 0, 'a remoção deve ser tentada primeiro');
+
+  const stored = JSON.parse(store.files.get('auth/creds.json'), BufferJSON.reviver);
+  assert.equal(stored.registered, false, 'o arquivo precisa ficar com credenciais novas');
+  assert.equal(stored.me, undefined);
+
+  const restarted = createRemoteAuthState({ ...store, flushDelayMs: 10 });
+  const restored = await restarted.getState();
+  assert.equal(restored.creds.registered, false, 'o próximo boot não pode herdar a sessão antiga');
+});
+
 test('clear reseta a memória mesmo quando a remoção falha', async () => {
   const store = memoryStore();
   const auth = createRemoteAuthState({

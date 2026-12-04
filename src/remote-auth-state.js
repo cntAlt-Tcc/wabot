@@ -164,8 +164,21 @@ export function createRemoteAuthState({
       dirty.clear();
       creds = initAuthCreds();
       credsDirty = false;
-      await remove(`${folder}/creds.json`).catch(() => {});
       await remove(`${folder}/keys`).catch(() => {});
+      await remove(credsPath).catch(() => {});
+
+      // O DELETE pode responder OK e o arquivo continuar lá (depende da forma
+      // de URL que o host aceitou). Nesse caso o próximo boot recarrega
+      // credenciais mortas e o bot volta no 401 em loop, sem conseguir parear
+      // outro número: gravar credenciais novas por cima é o que garante um
+      // estado limpo, porque a escrita é o caminho que o armazenamento executa
+      // o tempo todo.
+      const left = await readDoc(credsPath, null).catch(() => null);
+      if (left) {
+        await write(credsPath, JSON.stringify(creds, BufferJSON.replacer)).catch(error => onError(error));
+        const after = await readDoc(credsPath, null).catch(() => null);
+        if (after?.registered) onError(new Error('a sessão remota continua registrada após a limpeza'));
+      }
     },
     async stats() {
       return {

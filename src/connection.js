@@ -45,6 +45,33 @@ let handlersAttachedFor = null;
 let socketAlive = false;
 let building = null;
 let sessionClear = null;
+// Sessão descartada (401, 403 ou desconexão pelo painel): só um pedido
+// explícito de QR/pareamento volta a abrir socket. Sem isso o keep-alive do
+// `/on` reabre a conexão a cada 30s com credenciais mortas e o 401 vira loop.
+let sessionInvalidated = false;
+
+/** Descarta a sessão e espera a limpeza terminar antes de qualquer reconexão. */
+function invalidateSession(authState) {
+  const clearing = Promise.resolve()
+    .then(() => authState?.clear?.())
+    .catch(error => logger.warn(`Falha ao apagar a sessão: ${error.message}`))
+    .finally(() => {
+      if (sessionClear === clearing) sessionClear = null;
+    });
+  sessionClear = clearing;
+  return clearing;
+}
+
+async function clearSession() {
+  // Mesmo sem estado em memória há credenciais remotas a sobrescrever: senão
+  // desconectar num processo recém-iniciado deixaria a sessão antiga gravada.
+  const current = auth || createStorageAuthState({
+    onError: error => logger.warn(`Autenticação: falha ao gravar no armazenamento (${error.message})`)
+  });
+  auth = null;
+  authReady = null;
+  return invalidateSession(current);
+}
 
 async function getAuth() {
   // Um pareamento pedido logo depois de um 401 podia recarregar as credenciais
@@ -161,6 +188,7 @@ function handleConnectionUpdate(sock, update) {
         : statusCode === DisconnectReason.loggedOut
           ? 'Sessão encerrada no WhatsApp. Gere um novo código no painel.'
           : 'Sessão inválida. Conecte o número novamente pelo painel.';
+      sessionInvalidated = true;
       socket = null;
       started = false;
       handlersAttachedFor = null;
@@ -178,15 +206,7 @@ function handleConnectionUpdate(sock, update) {
       logger.warn(banned
         ? `${mensagem} (código ${statusCode})`
         : `${mensagem} (código ${statusCode} — sessão removida no WhatsApp ou outra conexão usando estas credenciais)`);
-      if (stale) {
-        const clearing = Promise.resolve()
-          .then(() => stale.clear?.())
-          .catch(() => {})
-          .finally(() => {
-            if (sessionClear === clearing) sessionClear = null;
-          });
-        sessionClear = clearing;
-      }
+      invalidateSession(stale);
       return;
     }
 
@@ -251,6 +271,12 @@ function scheduleReconnect(delay) {
 }
 
 export async function startConnection() {
+  // Sessão descartada espera o pedido de QR/pareamento: reabrir sozinho com
+  // credenciais mortas só repete o 401.
+  if (sessionInvalidated) {
+    setConnection('logged_out', new Error('Sessão desconectada. Gere um novo QR Code ou peça um código de pareamento no painel.'));
+    return null;
+  }
   // Sem a trava, abrir o socket aqui criaria uma segunda conexão com a mesma
   // sessão: o WhatsApp derruba as duas (401/428) e nenhuma fica de pé.
   if (!isInstanceOwner()) {
@@ -289,18 +315,19 @@ export function isConnected() {
 export async function requestPairingCode(rawNumber) {
   const number = String(rawNumber || '').replace(/\D/g, '');
   if (number.length < 10) throw new Error('Número inválido. Use DDI + DDD + número, ex: 5511999999999');
+  if (isConnected()) throw new Error('O bot já está conectado. Desconecte antes de parear outro número.');
 
-  // Socket morto ou já registrado não serve para parear: precisa nascer outro.
+  // Credenciais de uma sessão que o WhatsApp já encerrou fazem o socket cair em
+  // 401 antes de o código ser aceito. Parear número novo começa do zero.
+  if ((await authStats())?.registered) await clearSession();
+
+  // Socket morto não serve para parear: precisa nascer outro.
   if (!socket || !socketAlive) {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
     await restartForQr();
-  }
-
-  if (socket?.user || socket?.authState?.creds?.registered) {
-    throw new Error('O bot já está conectado. Desconecte antes de parear outro número.');
   }
 
   const code = await socket.requestPairingCode(number);
@@ -311,6 +338,7 @@ export async function requestPairingCode(rawNumber) {
 
 export async function logout() {
   stopping = true;
+  sessionInvalidated = true;
   const current = socket;
   const wasAlive = socketAlive;
   socket = null;
@@ -327,9 +355,7 @@ export async function logout() {
   } catch (error) {
     logger.warn(`Logout no WhatsApp falhou (seguindo com limpeza local): ${error.message}`);
   }
-  if (auth) await auth.clear().catch(() => {});
-  auth = null;
-  authReady = null;
+  await clearSession();
   setConnection('logged_out', new Error('Desconectado pelo painel.'));
   stopping = false;
   logger.warn('Sessão do WhatsApp desconectada pelo painel');
@@ -338,6 +364,7 @@ export async function logout() {
 /** Descarta o socket atual e abre outro, para gerar um QR novo. */
 export async function restartForQr() {
   await stopConnection();
+  sessionInvalidated = false;
   return startConnection();
 }
 
