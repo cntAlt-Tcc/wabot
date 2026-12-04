@@ -19,6 +19,7 @@ import {
   countReconnect
 } from './runtime.js';
 import { attachHandlers } from './handler.js';
+import { isInstanceOwner } from './utils/instance.js';
 
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'silent' });
 
@@ -43,8 +44,12 @@ let reconnectTimer = null;
 let handlersAttachedFor = null;
 let socketAlive = false;
 let building = null;
+let sessionClear = null;
 
 async function getAuth() {
+  // Um pareamento pedido logo depois de um 401 podia recarregar as credenciais
+  // que ainda estavam sendo apagadas e cair no mesmo 401 em loop.
+  if (sessionClear) await sessionClear;
   if (!auth) {
     auth = createStorageAuthState({
       onError: error => logger.warn(`Autenticação: falha ao gravar no armazenamento (${error.message})`)
@@ -149,8 +154,8 @@ function handleConnectionUpdate(sock, update) {
     if (banned || statusCode === DisconnectReason.loggedOut || statusCode === DisconnectReason.badSession) {
       // Sessão inválida não se recupera reconectando. Descartar o socket e o
       // estado em memória é obrigatório: sem isso o próximo pareamento reusa
-      // credenciais velhas e o WhatsApp devolve 401 de novo, em loop.
-      // 403 é banimento: reconectar em loop piora a situação, então para aqui.
+      // credenciais velhas e o WhatsApp devolve 401 de novo, em loop. No 403
+      // (banimento) reconectar também só piora, então a sessão é descartada.
       const mensagem = banned
         ? 'Número bloqueado pelo WhatsApp. O bot não vai reconectar; conecte outro número pelo painel.'
         : statusCode === DisconnectReason.loggedOut
@@ -159,6 +164,9 @@ function handleConnectionUpdate(sock, update) {
       socket = null;
       started = false;
       handlersAttachedFor = null;
+      reconnectAttempts = 0;
+      // O código exibido no painel não vale mais: o socket que o emitiu morreu.
+      setPairing(null, null);
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -167,8 +175,18 @@ function handleConnectionUpdate(sock, update) {
       auth = null;
       authReady = null;
       setConnection('logged_out', new Error(mensagem));
-      logger.warn(mensagem);
-      stale?.clear?.().catch(() => {});
+      logger.warn(banned
+        ? `${mensagem} (código ${statusCode})`
+        : `${mensagem} (código ${statusCode} — sessão removida no WhatsApp ou outra conexão usando estas credenciais)`);
+      if (stale) {
+        const clearing = Promise.resolve()
+          .then(() => stale.clear?.())
+          .catch(() => {})
+          .finally(() => {
+            if (sessionClear === clearing) sessionClear = null;
+          });
+        sessionClear = clearing;
+      }
       return;
     }
 
@@ -233,6 +251,14 @@ function scheduleReconnect(delay) {
 }
 
 export async function startConnection() {
+  // Sem a trava, abrir o socket aqui criaria uma segunda conexão com a mesma
+  // sessão: o WhatsApp derruba as duas (401/428) e nenhuma fica de pé.
+  if (!isInstanceOwner()) {
+    const error = new Error('Outra instância do bot está ativa. Aguarde alguns segundos e tente de novo.');
+    logger.warn(`Conexão recusada: ${error.message}`);
+    setConnection('closed', error);
+    throw error;
+  }
   if (started && socket && (socketAlive || reconnectTimer)) return socket;
   if (building) return building;
   stopping = false;
