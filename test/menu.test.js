@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMenu, commandItems, commandSections, menuDetails } from '../src/utils/menu.js';
 
-test('menu principal segue o formato compacto de cabeçalho, status e navegação', () => {
+test('menu principal usa o cabeçalho centralizado e a caixa de navegação', () => {
   const texto = renderMenu({
     botName: 'WaBot',
     ownerName: 'Vitor',
@@ -14,10 +14,11 @@ test('menu principal segue o formato compacto de cabeçalho, status e navegaçã
   });
 
   assert.match(texto, /╭━─━─────────────━─━╮/);
-  assert.match(texto, /╰╮ _WaBot \/ By Vitor_/);
-  assert.match(texto, /> 21:54 \| Vitor \| Ping: ~40ms/);
-  assert.match(texto, /┃\.menudono \| \.menumemb \| \.menuadm/);
-  assert.equal((texto.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
+  assert.match(texto, /┃ *\*_WaBot \/ By Vitor_/);
+  assert.match(texto, /_21:54 \/ Vitor \/ Ping: ~40ms_/);
+  assert.match(texto, /╰╮ _🗂️MENUS_/);
+  assert.match(texto, /┃⤷ \.menudono\n┃⤷ \.menumemb\n┃⤷ \.menuadm/);
+  assert.equal((texto.match(/╭━─━─────────────━─━╮/g) || []).length, 3);
 });
 
 test('seção vazia não aparece', () => {
@@ -28,7 +29,7 @@ test('seção vazia não aparece', () => {
   });
   assert.ok(!texto.includes('VAZIA'));
   assert.ok(texto.includes('CHEIA'));
-  assert.equal((texto.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
+  assert.equal((texto.match(/╭━─━─────────────━─━╮/g) || []).length, 3);
 });
 
 test('itens vêm do registro, sem o próprio menu nem atalhos de menus', () => {
@@ -66,8 +67,9 @@ test('submenus agrupam comandos em categorias e omitem descrições', () => {
     ping: '~40ms',
     sections
   });
-  assert.equal((menu.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
-  assert.match(menu, /┃  › \.mute @membro/);
+  assert.equal((menu.match(/╭━─━─────────────━─━╮/g) || []).length, 5);
+  assert.match(menu, /╰╮ _👥GERENCIAMENTO DE MEMBROS_/);
+  assert.match(menu, /┃⤷ \.mute @membro/);
   assert.doesNotMatch(menu, /Silencia um membro|Remove um membro|Exibe informações/);
 });
 
