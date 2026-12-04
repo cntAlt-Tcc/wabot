@@ -53,6 +53,7 @@ export async function dispatchCommand({ text, registry, context, logger }) {
       ...context,
       args: parsed.args,
       fullArgs: parsed.fullArgs,
+      commandAlias: parsed.alias,
       commandName: entry.name
     });
     return { command: entry.name, allowed: true };

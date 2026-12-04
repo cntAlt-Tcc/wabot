@@ -3,9 +3,9 @@ const BORDER_BOTTOM = '╰━─━─────────────━─
 const MENU_COMMANDS = new Set(['menu', 'menumemb', 'menuadm', 'menudono']);
 
 const CATEGORY_ORDER = {
-  member: ['BÁSICO', 'UTILIDADES'],
-  admin: ['GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS', 'CONFIGURAÇÃO DO GRUPO', 'INFORMAÇÕES DO GRUPO'],
-  owner: ['PERSONALIZAÇÃO', 'DONOS', 'IMAGENS', 'SISTEMA']
+  member: ['BÁSICO', 'MÍDIA E FIGURINHAS', 'UTILIDADES'],
+  admin: ['GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS', 'CONFIGURAÇÃO DO GRUPO', 'INFORMAÇÕES DO GRUPO', 'MÍDIA DO GRUPO'],
+  owner: ['PERSONALIZAÇÃO', 'WHATSAPP', 'DONOS', 'IMAGENS', 'SISTEMA']
 };
 
 const COMMAND_CATEGORIES = {
@@ -14,6 +14,11 @@ const COMMAND_CATEGORIES = {
   afk: 'UTILIDADES',
   poll: 'UTILIDADES',
   warns: 'UTILIDADES',
+  sticker: 'MÍDIA E FIGURINHAS',
+  toimage: 'MÍDIA E FIGURINHAS',
+  smeme: 'MÍDIA E FIGURINHAS',
+  flipsticker: 'MÍDIA E FIGURINHAS',
+  qr: 'UTILIDADES',
   antilink: 'CONTROLE DO GRUPO',
   onlyadmin: 'CONTROLE DO GRUPO',
   groupmode: 'CONTROLE DO GRUPO',
@@ -23,6 +28,7 @@ const COMMAND_CATEGORIES = {
   setgroupdesc: 'CONFIGURAÇÃO DO GRUPO',
   groupinfo: 'INFORMAÇÕES DO GRUPO',
   link: 'INFORMAÇÕES DO GRUPO',
+  resetlink: 'INFORMAÇÕES DO GRUPO',
   delete: 'INFORMAÇÕES DO GRUPO',
   tagall: 'GERENCIAMENTO DE MEMBROS',
   hidetag: 'GERENCIAMENTO DE MEMBROS',
@@ -33,9 +39,15 @@ const COMMAND_CATEGORIES = {
   ban: 'GERENCIAMENTO DE MEMBROS',
   promote: 'GERENCIAMENTO DE MEMBROS',
   demote: 'GERENCIAMENTO DE MEMBROS',
+  add: 'GERENCIAMENTO DE MEMBROS',
+  setgrouppic: 'MÍDIA DO GRUPO',
   setprefix: 'PERSONALIZAÇÃO',
   setname: 'PERSONALIZAÇÃO',
   selfmode: 'PERSONALIZAÇÃO',
+  autoread: 'WHATSAPP',
+  block: 'WHATSAPP',
+  unblock: 'WHATSAPP',
+  groups: 'WHATSAPP',
   addowner: 'DONOS',
   delowner: 'DONOS',
   image: 'IMAGENS',

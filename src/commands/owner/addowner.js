@@ -5,7 +5,7 @@ import { isLidJid } from '../../utils/jid.js';
 export default {
   name: 'addowner',
   description: 'Autoriza um número a usar comandos de dono',
-  commands: ['addowner', 'addono'],
+  commands: ['addowner', 'addono', 'novo_dono'],
   usage: '{prefix}addowner @membro | {prefix}addowner 5511999999999',
   handle: async ({ reply, message, args, prefix }) => {
     const target = resolveTarget({ message });

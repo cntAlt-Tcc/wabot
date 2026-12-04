@@ -81,18 +81,18 @@ Layout na pasta `/wabot`:
 Prefixo padrão `/` (mude no painel ou com `/setprefix`).
 
 **Membro**
-`/menu` `/ping` `/id` `/afk [motivo|off]` `/poll Pergunta | Opção 1 | Opção 2` `/warns [@membro]`
+`/menu` `/ping` `/id` `/afk [motivo|off]` `/poll Pergunta | Opção 1 | Opção 2` `/warns [@membro]` `/sticker` (imagem/figurinha) `/figu_flip` (imagem/figurinha) `/toimage` (respondendo a figurinha) `/smeme texto de cima | texto de baixo` (respondendo a imagem) `/fazer_qr <texto>`
 
 **Administração (grupo, admin ou dono)**
-`/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/autoreply on|off|list|add gatilho | resposta | remove gatilho` `/mute @membro` `/unmute @membro` `/ban @membro` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
+`/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/autoreply on|off|list|add gatilho | resposta | remove gatilho` `/mute @membro` `/unmute @membro` `/ban @membro` `/add <número>` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
 
 **Administração de grupo**
-`/welcome saida on|off|set <texto>` `/link` `/groupmode abrir|fechar` `/warn @membro` `/unwarn @membro` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/hidetag [mensagem]`
+`/welcome saida on|off|set <texto>` `/link` `/resetlink` `/groupmode abrir|fechar` (também `/grupo`, `/abrir_time`, `/fechar_time`) `/warn @membro` `/unwarn @membro` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/setgrouppic` (respondendo a uma imagem) `/hidetag [mensagem]`
 
 **Dono**
-`/setprefix <novo>` `/setname <nome>` `/imagem menu|boasvindas|saida` (respondendo a uma imagem) `/addowner <número|@membro>` `/delowner <número|@membro>` `/selfmode on|off` `/stats` `/logs [n]` `/restart` `/logout`
+`/setprefix <novo>` `/setname <nome>` `/imagem menu|boasvindas|saida` (respondendo a uma imagem) `/addowner <número|@membro>` `/delowner <número|@membro>` `/selfmode on|off` `/autoread on|off` `/block <número|@contato>` `/unblock <número|@contato>` `/grupos` `/stats` `/logs [n]` `/restart` `/logout`
 
-No painel, em **Imagens do WhatsApp**, envie imagens JPEG, PNG ou WebP de até 2 MB para o menu, boas-vindas e saída. As imagens são mantidas na API remota, não no disco efêmero da Render. Também podem ser definidas respondendo à imagem no WhatsApp com `/imagem menu`, `/imagem boasvindas` ou `/imagem saida`. A imagem de boas-vindas e a de saída são compartilhadas por todos os grupos; a ativação e os textos continuam configuráveis por grupo.
+No painel, em **Imagens do WhatsApp**, envie imagens JPEG, PNG ou WebP de até 2 MB para o menu, boas-vindas e saída. As imagens são mantidas na API remota, não no disco efêmero da Render. Também podem ser definidas respondendo à imagem no WhatsApp com `/imagem menu`, `/imagem boasvindas` ou `/imagem saida`. A imagem de boas-vindas e a de saída são compartilhadas por todos os grupos; a ativação e os textos continuam configuráveis por grupo. Os comandos `/sticker`, `/figu_flip`, `/toimage`, `/smeme`, `/fazer_qr` e `/setgrouppic` processam mídia localmente em memória e não fazem upload para serviços externos.
 
 ## Criar um comando novo
 
