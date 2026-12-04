@@ -7,6 +7,7 @@ import {
   createMeme,
   createSticker,
   downloadMediaFromMessage,
+  downloadViewOnceMedia,
   normalizeProfilePhoto,
   MAX_STICKER_BYTES
 } from '../src/utils/media.js';
@@ -76,6 +77,17 @@ test('mídia de visualização única não pode ser baixada por conversor', asyn
       }
     }),
     /visualização única não pode ser copiada/
+  );
+});
+
+test('revelar recusa mensagem que não é de visualização única', async () => {
+  await assert.rejects(
+    downloadViewOnceMedia({ message: { conversation: 'oi' } }),
+    /visualização única/
+  );
+  await assert.rejects(
+    downloadViewOnceMedia({ message: { imageMessage: { url: 'https://exemplo' } } }),
+    /visualização única/
   );
 });
 

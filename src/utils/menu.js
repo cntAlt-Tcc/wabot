@@ -18,6 +18,7 @@ const COMMAND_CATEGORIES = {
   toimage: 'MÍDIA E FIGURINHAS',
   smeme: 'MÍDIA E FIGURINHAS',
   flipsticker: 'MÍDIA E FIGURINHAS',
+  revelar: 'MÍDIA E FIGURINHAS',
   qr: 'UTILIDADES',
   antilink: 'CONTROLE DO GRUPO',
   onlyadmin: 'CONTROLE DO GRUPO',
