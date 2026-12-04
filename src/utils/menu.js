@@ -1,14 +1,13 @@
-const BOX_TOP = '╭━─━─────────────━─━╮';
-const BOX_BOTTOM = '╰━─━─────────────━─━╯';
-const HEADER_WIDTH = 19;
-const ITEM_PREFIX = '┃⤷ ';
-const ITEM_CONTINUATION = '┃   ';
-const LINE_WIDTH = 58;
+const TOP = '╭━━━';
+const BOTTOM = '╰━━━━━━━━━━━━━━━━━━━━━━';
 const MENU_COMMANDS = new Set(['menu', 'menumemb', 'menuadm', 'menudono']);
 
 const CATEGORY_ORDER = {
-  member: ['BÁSICO', 'MÍDIA E FIGURINHAS', 'UTILIDADES'],
-  admin: ['GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS', 'CONFIGURAÇÃO DO GRUPO', 'IMAGENS DE ENTRADA E SAÍDA', 'INFORMAÇÕES DO GRUPO', 'MÍDIA DO GRUPO'],
+  member: ['BÁSICO', 'MÍDIA E FIGURINHAS', 'UTILIDADES', 'ESTATÍSTICAS'],
+  admin: [
+    'GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS',
+    'CONFIGURAÇÃO DO GRUPO', 'IMAGENS DE ENTRADA E SAÍDA', 'INFORMAÇÕES DO GRUPO', 'MÍDIA DO GRUPO'
+  ],
   owner: ['PERSONALIZAÇÃO', 'WHATSAPP', 'DONOS', 'IMAGENS', 'SISTEMA']
 };
 
@@ -16,6 +15,7 @@ const CATEGORY_EMOJI = {
   'BÁSICO': '🩸',
   'MÍDIA E FIGURINHAS': '🎨',
   'UTILIDADES': '🧰',
+  'ESTATÍSTICAS': '📊',
   'GERENCIAMENTO DE MEMBROS': '👥',
   'MODERAÇÃO': '⚠️',
   'CONTROLE DO GRUPO': '🔒',
@@ -29,31 +29,35 @@ const CATEGORY_EMOJI = {
   'DONOS': '👑',
   'IMAGENS': '🖼️',
   'SISTEMA': '🛠️',
-  'MENUS': '🗂️',
   'OUTROS': '📦'
 };
 
 const COMMAND_CATEGORIES = {
   ping: 'BÁSICO',
   id: 'BÁSICO',
+  perfil: 'BÁSICO',
+  menu: 'BÁSICO',
   afk: 'UTILIDADES',
   poll: 'UTILIDADES',
+  qr: 'UTILIDADES',
   warns: 'UTILIDADES',
+  topcmd: 'ESTATÍSTICAS',
   sticker: 'MÍDIA E FIGURINHAS',
   toimage: 'MÍDIA E FIGURINHAS',
   smeme: 'MÍDIA E FIGURINHAS',
   flipsticker: 'MÍDIA E FIGURINHAS',
   revelar: 'MÍDIA E FIGURINHAS',
-  qr: 'UTILIDADES',
   antilink: 'CONTROLE DO GRUPO',
   onlyadmin: 'CONTROLE DO GRUPO',
   groupmode: 'CONTROLE DO GRUPO',
   welcome: 'CONTROLE DO GRUPO',
+  regras: 'CONTROLE DO GRUPO',
   welcomeimage: 'IMAGENS DE ENTRADA E SAÍDA',
   leaveimage: 'IMAGENS DE ENTRADA E SAÍDA',
   removewelcomeimage: 'IMAGENS DE ENTRADA E SAÍDA',
   removeleaveimage: 'IMAGENS DE ENTRADA E SAÍDA',
   autoreply: 'RESPOSTAS AUTOMÁTICAS',
+  antidelete: 'RESPOSTAS AUTOMÁTICAS',
   setgroupname: 'CONFIGURAÇÃO DO GRUPO',
   setgroupdesc: 'CONFIGURAÇÃO DO GRUPO',
   groupinfo: 'INFORMAÇÕES DO GRUPO',
@@ -62,14 +66,16 @@ const COMMAND_CATEGORIES = {
   delete: 'INFORMAÇÕES DO GRUPO',
   tagall: 'GERENCIAMENTO DE MEMBROS',
   hidetag: 'GERENCIAMENTO DE MEMBROS',
-  warn: 'MODERAÇÃO',
-  unwarn: 'MODERAÇÃO',
+  sorteio: 'GERENCIAMENTO DE MEMBROS',
   mute: 'GERENCIAMENTO DE MEMBROS',
   unmute: 'GERENCIAMENTO DE MEMBROS',
   ban: 'GERENCIAMENTO DE MEMBROS',
   promote: 'GERENCIAMENTO DE MEMBROS',
   demote: 'GERENCIAMENTO DE MEMBROS',
   add: 'GERENCIAMENTO DE MEMBROS',
+  warn: 'MODERAÇÃO',
+  unwarn: 'MODERAÇÃO',
+  antiflood: 'MODERAÇÃO',
   setgrouppic: 'MÍDIA DO GRUPO',
   setprefix: 'PERSONALIZAÇÃO',
   setname: 'PERSONALIZAÇÃO',
@@ -78,6 +84,7 @@ const COMMAND_CATEGORIES = {
   block: 'WHATSAPP',
   unblock: 'WHATSAPP',
   groups: 'WHATSAPP',
+  poststatus: 'WHATSAPP',
   addowner: 'DONOS',
   delowner: 'DONOS',
   image: 'IMAGENS',
@@ -88,9 +95,7 @@ const COMMAND_CATEGORIES = {
 };
 
 function commandLabel(entry, prefix) {
-  return entry.usage
-    ? entry.usage.replaceAll('{prefix}', prefix)
-    : `${prefix}${entry.name}`;
+  return entry.usage ? entry.usage.replaceAll('{prefix}', prefix) : `${prefix}${entry.name}`;
 }
 
 function formatTime(date = new Date()) {
@@ -104,7 +109,7 @@ function formatTime(date = new Date()) {
 function messagePing(message, now = Date.now()) {
   const value = message?.messageTimestamp;
   const seconds = typeof value?.toNumber === 'function' ? value.toNumber() : Number(value);
-  if (!Number.isFinite(seconds) || seconds <= 0) return 'indisponível';
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—';
   return `~${Math.max(0, Math.round(now - seconds * 1000))}ms`;
 }
 
@@ -116,64 +121,37 @@ export function menuDetails({ pushName, message, now = new Date() }) {
   };
 }
 
-function centered(text) {
-  const pad = Math.max(2, Math.floor((HEADER_WIDTH - [...text].length) / 2));
-  return `┃${' '.repeat(pad)}${text}`;
+function box(title, lines) {
+  return [`${TOP}〔 ${title} 〕`, ...lines.map(line => `┃ ${line}`), BOTTOM].join('\n');
 }
 
-function header({ botName, ownerName, userName, time, ping }) {
-  return [
-    BOX_TOP,
-    centered(`*_${botName || 'WaBot'} / By ${ownerName || 'Dono'}_*`),
-    centered(`_${time || formatTime()} / ${userName || 'Usuário'} / Ping: ${ping || 'indisponível'}_`),
-    BOX_BOTTOM
-  ].join('\n');
-}
+export function renderMenu({
+  botName, ownerName = 'Dono', userName, time, ping, prefix, totalCommands, sections
+}) {
+  const headerLines = [
+    `👤 ${userName || 'Usuário'} · 🕐 ${time || formatTime()}`,
+    `📡 ${ping || '—'}${prefix ? ` · 🔑 ${prefix}` : ''}`
+  ];
+  const blocks = [box(`🌸 *${botName || 'WaBot'}* _by ${ownerName}_`, headerLines)];
 
-function wrapItem(item) {
-  const lines = [];
-  let line = ITEM_PREFIX;
-  for (const word of item.split(/\s+/)) {
-    if (line.length + word.length > LINE_WIDTH) {
-      lines.push(line);
-      line = ITEM_CONTINUATION;
-    }
-    line += `${line.endsWith(' ') ? '' : ' '}${word}`;
+  for (const section of sections.filter(item => item.items.length)) {
+    const emoji = CATEGORY_EMOJI[section.title] || CATEGORY_EMOJI.OUTROS;
+    blocks.push(box(`${emoji} *${section.title}*`, section.items.map(item => `⤷ ${item}`)));
   }
-  lines.push(line);
-  return lines;
-}
 
-function sectionLines({ title, items }) {
-  const lines = [BOX_TOP, `╰╮ _${CATEGORY_EMOJI[title] || CATEGORY_EMOJI.OUTROS}${title}_`, BOX_TOP];
-  for (const item of items) lines.push(...wrapItem(item));
-  lines.push(BOX_BOTTOM);
-  return lines;
-}
-
-export function renderMenu({ botName, ownerName = 'Dono', userName, time, ping, sections, navigation }) {
-  const visible = sections.filter(section => section.items.length);
-  const blocks = visible.map(sectionLines);
-  if (!blocks.length && navigation?.length) blocks.push(sectionLines({ title: 'MENUS', items: navigation }));
-
-  const top = header({ botName, ownerName, userName, time, ping });
-  if (!blocks.length) return top;
-
-  const body = [];
-  for (const block of blocks) {
-    if (body.length) body.push('');
-    body.push(...block);
+  if (totalCommands) {
+    blocks.push(box('🧩 *TOTAL*', [`${totalCommands} comandos disponíveis`]));
   }
-  return [top, '', ...body].join('\n');
+
+  return blocks.join('\n\n');
 }
 
-/** Gera listas categorizadas pelo registro para o menu refletir os comandos ativos. */
+/** Lista categorizada do escopo; o menu acompanha o registro de comandos. */
 export function commandSections(registry, scope, prefix) {
   const grouped = new Map();
   for (const entry of registry.list) {
-    if (entry.scope !== scope || MENU_COMMANDS.has(entry.name) || entry.aliases.some(alias => MENU_COMMANDS.has(alias))) {
-      continue;
-    }
+    if (entry.scope !== scope) continue;
+    if (MENU_COMMANDS.has(entry.name) || entry.aliases.some(alias => MENU_COMMANDS.has(alias))) continue;
     const category = COMMAND_CATEGORIES[entry.name] || (scope === 'member' ? 'UTILIDADES' : 'OUTROS');
     if (!grouped.has(category)) grouped.set(category, []);
     grouped.get(category).push(commandLabel(entry, prefix));
@@ -189,8 +167,20 @@ export function commandSections(registry, scope, prefix) {
     .map(([title, items]) => ({ title, items }));
 }
 
+/** Todos os escopos, mesclando categorias de mesmo nome (menu principal). */
+export function allSections(registry, prefix) {
+  const merged = new Map();
+  for (const scope of ['member', 'admin', 'owner']) {
+    for (const section of commandSections(registry, scope, prefix)) {
+      if (!merged.has(section.title)) merged.set(section.title, []);
+      merged.get(section.title).push(...section.items);
+    }
+  }
+  return [...merged.entries()].map(([title, items]) => ({ title, items }));
+}
+
 export function commandItems(registry, scope, prefix) {
   return commandSections(registry, scope, prefix).flatMap(section => section.items);
 }
 
-export default { renderMenu, commandItems, commandSections, menuDetails };
+export default { renderMenu, commandItems, commandSections, allSections, menuDetails };

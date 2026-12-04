@@ -1,4 +1,4 @@
-import { renderMenu, commandSections, menuDetails } from '../../utils/menu.js';
+import { commandSections, menuDetails, renderMenu } from '../../utils/menu.js';
 
 export default {
   name: 'menumemb',
@@ -10,6 +10,7 @@ export default {
       botName: settings.botName,
       ownerName: settings.ownerName,
       ...menuDetails({ pushName, message }),
+      prefix,
       sections: commandSections(registry, 'member', prefix)
     }));
   }

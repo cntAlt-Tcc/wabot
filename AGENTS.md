@@ -143,3 +143,19 @@ porque o disco do Render é efêmero. Não existe banco local.
   navegação (`menu`, `menumemb`, `menuadm`, `menudono`), sem seção de atalhos.
   O menu principal é compacto; submenus compartilham moldura e agrupam comandos
   com uso e descrição.
+
+## Menu e recursos (porta do bot de referência)
+
+- **Menu:** `utils/menu.js` monta caixas `╭━━━〔 título 〕 / ┃ ⤷ item / ╰━━━━`. O menu
+  principal (`.menu`) mostra **todas** as categorias (`allSections`), sem caixa de
+  atalhos; `menumemb`, `menuadm` e `menudono` mostram só o seu escopo. Se houver
+  imagem `menu` salva, o menu vai como imagem + legenda.
+- **Estatísticas:** `utils/stats.js` grava `stats/commands.json` (total, por comando,
+  por usuário). Alimenta `.topcmd` e `.perfil`.
+- **Grupo (documento):** `rules[]`, `antidelete`, `antiflood`, `floodLimit`,
+  `floodSeconds`. O anti-apagar guarda as últimas 300 mensagens em memória
+  (`handler.rememberMessage`) e reenvia no `protocolMessage` REVOKE; o anti-flood
+  apaga e avisa no máximo a cada 30s.
+- **Imagens:** `utils/images.js` (menu/welcome/leave) e `utils/group-images.js`
+  (por grupo). Comandos `.imagem menu|boasvindas|saida`, `.fotomenu`,
+  `.welcomeimage`, `.leaveimage`; o painel também envia e remove.
