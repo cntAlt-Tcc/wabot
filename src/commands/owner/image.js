@@ -31,16 +31,18 @@ async function quotedImageBuffer(message) {
 export default {
   name: 'image',
   description: 'Configura imagens do menu e das mensagens de grupo',
-  commands: ['imagem', 'setimage'],
+  commands: ['imagem', 'setimage', 'fotomenu'],
   usage: '{prefix}imagem menu|boasvindas|saida (respondendo a uma imagem) ou off',
-  handle: async ({ reply, args, message, prefix }) => {
-    const kind = kinds.get((args[0] || '').toLowerCase());
+  handle: async ({ reply, args, message, commandAlias, prefix }) => {
+    const first = commandAlias === 'fotomenu' ? 'menu' : (args[0] || '').toLowerCase();
+    const kind = kinds.get(first);
     if (!kind) {
       await reply(`❌ Escolha menu, boasvindas ou saida.\nExemplo: responda a uma imagem com *${prefix}imagem menu*.`);
       return;
     }
 
-    if ((args[1] || '').toLowerCase() === 'off') {
+    const offIndex = commandAlias === 'fotomenu' ? 0 : 1;
+    if ((args[offIndex] || '').toLowerCase() === 'off') {
       await removeImage(kind);
       await reply('✅ Imagem removida.');
       return;

@@ -9,6 +9,7 @@ import { rememberViewOnceMessage } from './utils/media.js';
 import logger from './logger.js';
 import { extractText, isIgnorableContent, contextInfo } from './utils/message.js';
 import { getAfk, clearAfk } from './utils/afk.js';
+import { trackCommand } from './utils/stats.js';
 import { getImage } from './utils/images.js';
 import { getGroupImage } from './utils/group-images.js';
 import { isInstanceOwner } from './utils/instance.js';
@@ -20,6 +21,11 @@ const GROUP_CACHE_TTL_MS = 60_000;
 const MESSAGE_GRACE_MS = 60_000;
 const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
 
+const FLOOD_WARN_INTERVAL_MS = 30_000;
+const RECENT_TTL_MS = 10 * 60_000;
+const floodWindow = new Map();
+const floodWarnings = new Map();
+const recentMessages = new Map();
 const groupCache = new Map();
 const groupDocs = new Map();
 let registryPromise;
@@ -71,12 +77,42 @@ async function enforceGroupRules({ sock, message, jid, text, identities, metadat
     return true;
   }
 
+  if (settings.antiflood && registerFloodMessage(jid, identities.number, settings)) {
+    await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
+    const last = floodWarnings.get(`${jid}|${identities.number}`) || 0;
+    if (Date.now() - last > FLOOD_WARN_INTERVAL_MS) {
+      floodWarnings.set(`${jid}|${identities.number}`, Date.now());
+      await sock.sendMessage(jid, {
+        text: `🌊 @${identities.number} está enviando mensagens rápido demais.`,
+        mentions: [identities.jid]
+      }).catch(() => {});
+    }
+    return true;
+  }
+
   if (settings.onlyAdmins) {
     await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
     return true;
   }
 
   return false;
+}
+
+/**
+ * Anti-flood: conta mensagens por membro na janela configurada. Só age quando
+ * o grupo ativou, para não punir conversa normal.
+ */
+function registerFloodMessage(jid, number, settings) {
+  if (!number) return false;
+  const key = `${jid}|${number}`;
+  const windowMs = (settings.floodSeconds || 10) * 1000;
+  const limit = settings.floodLimit || 5;
+  const now = Date.now();
+  const stamps = (floodWindow.get(key) || []).filter(at => now - at < windowMs);
+  stamps.push(now);
+  floodWindow.set(key, stamps);
+  if (floodWindow.size > 500) floodWindow.delete(floodWindow.keys().next().value);
+  return stamps.length > limit;
 }
 
 function buildContext({ sock, message, jid, isGroup, identities, metadata, settings, registry, text, pushName, isAdmin, isOwner }) {
@@ -195,6 +231,48 @@ function learnOwnerLids(identities, settings) {
   }).catch(error => logger.warn(`Falha ao guardar o LID do dono: ${error.message}`));
 }
 
+function rememberMessage(message, identities, text) {
+  const id = message?.key?.id;
+  if (!id || !text) return;
+  recentMessages.set(id, {
+    jid: message.key.remoteJid,
+    number: identities.number,
+    jidSender: identities.jid,
+    text,
+    at: Date.now()
+  });
+  if (recentMessages.size > 300) recentMessages.delete(recentMessages.keys().next().value);
+}
+
+function revokedId(message) {
+  const protocol = message?.message?.protocolMessage;
+  if (!protocol) return null;
+  // 0 = REVOKE; alguns clientes mandam a string.
+  if (protocol.type !== 0 && protocol.type !== 'REVOKE') return null;
+  return protocol.key?.id || null;
+}
+
+async function handleRevoke(sock, message, originalId) {
+  const jid = message.key.remoteJid;
+  if (!isGroupJid(jid)) return;
+  const doc = groupDocument(jid);
+  const settings = await doc.read();
+  if (!settings.antidelete) return;
+
+  const original = recentMessages.get(originalId);
+  if (!original || Date.now() - original.at > RECENT_TTL_MS) return;
+
+  await sock.sendMessage(jid, {
+    text: [
+      '🚫 *MENSAGEM APAGADA*',
+      `👤 Autor: @${original.number}`,
+      '',
+      original.text
+    ].join('\n'),
+    mentions: [original.jidSender].filter(Boolean)
+  }).catch(() => {});
+}
+
 async function handleMessage(sock, message) {
   // Se outra instância é dona da trava, esta não pode responder nada.
   if (!isInstanceOwner()) return;
@@ -244,9 +322,12 @@ async function handleMessage(sock, message) {
     text, pushName: message.pushName, isAdmin, isOwner
   });
 
+  rememberMessage(message, identities, text);
+
   const result = await dispatchCommand({ text, registry, context, logger });
   if (result) {
     countCommand();
+    trackCommand(result.command, identities.number);
   }
 }
 
@@ -298,6 +379,17 @@ export function attachHandlers(sock, { logger }) {
       // Mídia de visualização única não tem texto e seria descartada adiante,
       // mas precisa ficar em memória para o comando revelar.
       rememberViewOnceMessage(message);
+
+      const originalId = revokedId(message);
+      if (originalId) {
+        try {
+          await handleRevoke(sock, message, originalId);
+        } catch (error) {
+          logger.error(`Erro no anti-apagar: ${error.message}`);
+        }
+        continue;
+      }
+
       try {
         await handleMessage(sock, message);
       } catch (error) {

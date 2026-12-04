@@ -113,6 +113,11 @@ export function createGroupDocument(groupId) {
     onlyAdmins: false,
     muted: {},
     warnings: {},
+    rules: [],
+    antidelete: false,
+    antiflood: false,
+    floodLimit: 5,
+    floodSeconds: 10,
     autoReplyEnabled: false,
     autoReplies: [],
     createdAt: new Date().toISOString()
