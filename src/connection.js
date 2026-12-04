@@ -33,6 +33,10 @@ const CONFLICT_CODES = new Set([
   DisconnectReason.connectionClosed ?? 428,
   DisconnectReason.connectionReplaced ?? 440
 ]);
+// 515 é o pedido de reinício que o WhatsApp manda logo depois de aceitar o
+// pareamento. Não é falha: reconectar na hora é o que conclui a sessão.
+const RESTART_REQUIRED = DisconnectReason.restartRequired ?? 515;
+const RESTART_RECONNECT_MS = 1_500;
 
 let socket = null;
 let auth = null;
@@ -154,6 +158,9 @@ function handleConnectionUpdate(sock, update) {
 
   if (qr) {
     setQr(qr);
+    // Um QR novo é um pareamento novo: o backoff das quedas anteriores não
+    // pode continuar contando, senão o primeiro tropeço já espera 60s.
+    reconnectAttempts = 0;
     logger.info('QR Code gerado — abra o /painel para conectar o número');
   }
 
@@ -214,10 +221,27 @@ function handleConnectionUpdate(sock, update) {
       return;
     }
 
-    setConnection('reconnecting', new Error(reason));
     // Grava as credenciais antes de reconectar: no 515 (pareamento concluído)
     // o restart acontece em seguida e a sessão precisa estar salva.
+    auth?.saveCreds?.().catch(() => {});
     auth?.flushNow?.().catch(error => logger.warn(`Falha ao gravar credenciais antes de reconectar: ${error.message}`));
+
+    if (statusCode === RESTART_REQUIRED) {
+      // Sem espera longa aqui: o pareamento fica pendente no celular e, quando
+      // o socket volta tarde, o WhatsApp já considera a sessão encerrada (401).
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      reconnectAttempts = 0;
+      if (stopping) return;
+      setConnection('connecting');
+      logger.info('WhatsApp pediu reinício depois do pareamento. Reconectando agora.');
+      scheduleReconnect(RESTART_RECONNECT_MS);
+      return;
+    }
+
+    setConnection('reconnecting', new Error(reason));
     if (stopping) return;
 
     reconnectAttempts += 1;
@@ -335,6 +359,9 @@ export async function requestPairingCode(rawNumber) {
   }
 
   const code = await socket.requestPairingCode(number);
+  // Pareamento em andamento zera o backoff: a queda seguinte (inclusive o 515
+  // de reinício) não deve esperar o atraso acumulado das tentativas antigas.
+  reconnectAttempts = 0;
   setPairing(code, number);
   logger.info(`Código de pareamento gerado para ${number}: ${code}`);
   return code;
