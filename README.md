@@ -87,12 +87,12 @@ Prefixo padrão `/` (mude no painel ou com `/setprefix`).
 `/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/autoreply on|off|list|add gatilho | resposta | remove gatilho` `/mute @membro` `/unmute @membro` `/ban @membro` `/add <número>` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
 
 **Administração de grupo**
-`/welcome saida on|off|set <texto>` `/link` `/resetlink` `/groupmode abrir|fechar` (também `/grupo`, `/abrir_time`, `/fechar_time`) `/warn @membro` `/unwarn @membro` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/setgrouppic` (respondendo a uma imagem) `/hidetag [mensagem]`
+`/welcome saida on|off|set <texto>` `/fotobv` e `/fotosaiu` (envie ou responda a uma imagem) `/rmfotobv` e `/rmfotosaiu` `/link` `/resetlink` `/groupmode abrir|fechar` (também `/grupo`, `/abrir_time`, `/fechar_time`) `/warn @membro` `/unwarn @membro` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/setgrouppic` (respondendo a uma imagem) `/hidetag [mensagem]`
 
 **Dono**
 `/setprefix <novo>` `/setname <nome>` `/imagem menu|boasvindas|saida` (respondendo a uma imagem) `/addowner <número|@membro>` `/delowner <número|@membro>` `/selfmode on|off` `/autoread on|off` `/block <número|@contato>` `/unblock <número|@contato>` `/grupos` `/stats` `/logs [n]` `/restart` `/logout`
 
-No painel, em **Imagens do WhatsApp**, envie imagens JPEG, PNG ou WebP de até 2 MB para o menu, boas-vindas e saída. As imagens são mantidas na API remota, não no disco efêmero da Render. Também podem ser definidas respondendo à imagem no WhatsApp com `/imagem menu`, `/imagem boasvindas` ou `/imagem saida`. A imagem de boas-vindas e a de saída são compartilhadas por todos os grupos; a ativação e os textos continuam configuráveis por grupo. Os comandos `/sticker`, `/figu_flip`, `/toimage`, `/smeme`, `/fazer_qr` e `/setgrouppic` processam mídia localmente em memória e não fazem upload para serviços externos.
+No painel, em **Imagens do WhatsApp**, envie imagens JPEG, PNG ou WebP de até 2 MB para menu e como padrão global de boas-vindas/saída. As imagens ficam na API remota, não no disco efêmero da Render. Admins também podem configurar imagens específicas por grupo usando `/fotobv` e `/fotosaiu`; `/rmfotobv` e `/rmfotosaiu` removem a imagem específica e voltam ao padrão global. Ou seja, a personalização de cada grupo tem prioridade sobre o padrão do painel. A imagem de boas-vindas e a de saída só são enviadas quando a função correspondente está ativada por grupo. Mídia de visualização única não pode ser usada para figurinha ou configuração de imagens.
 
 ## Criar um comando novo
 

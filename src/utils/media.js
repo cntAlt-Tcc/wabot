@@ -9,6 +9,9 @@ const MAX_IMAGE_PIXELS = 12_000_000;
 const IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp']);
 
 export async function downloadMediaFromMessage(message, types = ['image']) {
+  if (containsViewOnce(message) || containsViewOnce(contextInfo(message).quotedMessage)) {
+    throw new Error('Mídia de visualização única não pode ser copiada. Peça ao remetente que envie uma cópia normal.');
+  }
   const current = unwrap(message);
   const quoted = unwrap({ message: contextInfo(message).quotedMessage });
   const candidates = [current, quoted];
@@ -29,6 +32,17 @@ export async function downloadMediaFromMessage(message, types = ['image']) {
     }
     if (!size) throw new Error('Não foi possível baixar a mídia da mensagem.');
     return { buffer: Buffer.concat(chunks), type, mimeType: media.mimetype || '' };
+  }
+
+  function containsViewOnce(message) {
+    let content = message?.message || message || {};
+    for (let depth = 0; depth < 5 && content; depth += 1) {
+      if (content.viewOnceMessage || content.viewOnceMessageV2 || content.viewOnceMessageV2Extension) return true;
+      if (content.ephemeralMessage?.message) content = content.ephemeralMessage.message;
+      else if (content.documentWithCaptionMessage?.message) content = content.documentWithCaptionMessage.message;
+      else break;
+    }
+    return false;
   }
 
   throw new Error(`Envie ou responda a ${types.map(type => type === 'sticker' ? 'uma figurinha' : 'uma imagem').join(' ou ')}.`);

@@ -45,7 +45,8 @@ test('comandos essenciais existem', () => {
     'stats', 'image', 'hidetag', 'link', 'setgroupname', 'setgroupdesc',
     'poll', 'groupmode', 'warn', 'unwarn', 'warns', 'autoreply',
     'sticker', 'toimage', 'smeme', 'flipsticker', 'qr', 'setgrouppic', 'resetlink', 'add', 'autoread',
-    'block', 'unblock', 'groups'
+    'block', 'unblock', 'groups', 'welcomeimage', 'leaveimage',
+    'removewelcomeimage', 'removeleaveimage'
   ]) {
     assert.ok(registry.byName.has(name), `faltou o comando ${name}`);
   }

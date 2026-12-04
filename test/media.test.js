@@ -6,6 +6,7 @@ import {
   createFlippedSticker,
   createMeme,
   createSticker,
+  downloadMediaFromMessage,
   normalizeProfilePhoto,
   MAX_STICKER_BYTES
 } from '../src/utils/media.js';
@@ -55,6 +56,27 @@ test('figurinha convertida gera PNG e foto de grupo é normalizada em JPEG quadr
 
 test('conversão rejeita bytes que não são uma imagem suportada', async () => {
   await assert.rejects(createSticker(Buffer.from('not an image')), /Input buffer contains unsupported image format/);
+});
+
+test('mídia de visualização única não pode ser baixada por conversor', async () => {
+  await assert.rejects(
+    downloadMediaFromMessage({
+      message: { viewOnceMessage: { message: { imageMessage: {} } } }
+    }),
+    /visualização única não pode ser copiada/
+  );
+  await assert.rejects(
+    downloadMediaFromMessage({
+      message: {
+        extendedTextMessage: {
+          contextInfo: {
+            quotedMessage: { viewOnceMessageV2: { message: { imageMessage: {} } } }
+          }
+        }
+      }
+    }),
+    /visualização única não pode ser copiada/
+  );
 });
 
 test('meme aplica legendas como texto, sem interpretar marcação do usuário', async () => {

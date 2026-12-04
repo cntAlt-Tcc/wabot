@@ -34,12 +34,12 @@ function detectedMimeType(buffer) {
   return null;
 }
 
-export async function saveImage(kind, buffer, mimeType) {
+export function validateImage(buffer, mimeType, maxBytes = MAX_IMAGE_BYTES) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     throw new ImageInputError('Envie um arquivo de imagem válido.');
   }
-  if (buffer.length > MAX_IMAGE_BYTES) {
-    throw new ImageInputError(`A imagem deve ter no máximo ${Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)} MB.`);
+  if (buffer.length > maxBytes) {
+    throw new ImageInputError(`A imagem deve ter no máximo ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
   }
 
   const detected = detectedMimeType(buffer);
@@ -47,7 +47,11 @@ export async function saveImage(kind, buffer, mimeType) {
   if (!detected || detected !== declared) {
     throw new ImageInputError('Formato inválido. Use uma imagem JPEG, PNG ou WebP.');
   }
+  return detected;
+}
 
+export async function saveImage(kind, buffer, mimeType) {
+  const detected = validateImage(buffer, mimeType);
   const document = documentFor(kind);
   await document.update(current => {
     current.mimeType = detected;

@@ -78,8 +78,11 @@ porque o disco do Render é efêmero. Não existe banco local.
   `remote-auth-state`).
 - `src/utils/images.js` — persiste imagens JPEG/PNG/WebP do menu, boas-vindas e
   saída em documentos remotos separados; o disco efêmero da Render não é usado.
+- `src/utils/group-images.js` — persiste fotos de boas-vindas e saída específicas
+  por grupo; elas substituem a imagem global configurada no painel.
 - `src/utils/media.js` — baixa mídia recebida pelo próprio WhatsApp com limite de
-  tamanho e processa imagens em memória para figurinhas, memes e fotos de grupo.
+  tamanho e processa imagens em memória para figurinhas e memes; não copia mídia
+  de visualização única.
 - `src/web/app.js` — rotas: `/`, `/on` (keep-alive + start), `/painel`,
   `/painel/login`, `/painel/logout`, `/api/status`, `/api/logs`,
   `/api/settings`, `/api/settings/images/:kind`, `/api/connect/pairing`,

@@ -4,7 +4,7 @@ const MENU_COMMANDS = new Set(['menu', 'menumemb', 'menuadm', 'menudono']);
 
 const CATEGORY_ORDER = {
   member: ['BÁSICO', 'MÍDIA E FIGURINHAS', 'UTILIDADES'],
-  admin: ['GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS', 'CONFIGURAÇÃO DO GRUPO', 'INFORMAÇÕES DO GRUPO', 'MÍDIA DO GRUPO'],
+  admin: ['GERENCIAMENTO DE MEMBROS', 'MODERAÇÃO', 'CONTROLE DO GRUPO', 'RESPOSTAS AUTOMÁTICAS', 'CONFIGURAÇÃO DO GRUPO', 'IMAGENS DE ENTRADA E SAÍDA', 'INFORMAÇÕES DO GRUPO', 'MÍDIA DO GRUPO'],
   owner: ['PERSONALIZAÇÃO', 'WHATSAPP', 'DONOS', 'IMAGENS', 'SISTEMA']
 };
 
@@ -23,6 +23,10 @@ const COMMAND_CATEGORIES = {
   onlyadmin: 'CONTROLE DO GRUPO',
   groupmode: 'CONTROLE DO GRUPO',
   welcome: 'CONTROLE DO GRUPO',
+  welcomeimage: 'IMAGENS DE ENTRADA E SAÍDA',
+  leaveimage: 'IMAGENS DE ENTRADA E SAÍDA',
+  removewelcomeimage: 'IMAGENS DE ENTRADA E SAÍDA',
+  removeleaveimage: 'IMAGENS DE ENTRADA E SAÍDA',
   autoreply: 'RESPOSTAS AUTOMÁTICAS',
   setgroupname: 'CONFIGURAÇÃO DO GRUPO',
   setgroupdesc: 'CONFIGURAÇÃO DO GRUPO',
@@ -58,9 +62,9 @@ const COMMAND_CATEGORIES = {
 };
 
 function commandLabel(entry, prefix) {
-  const usage = entry.usage ? entry.usage.replaceAll('{prefix}', prefix) : `${prefix}${entry.name}`;
-  const description = entry.description ? ` — ${entry.description}` : '';
-  return `${usage}${description}`;
+  return entry.usage
+    ? entry.usage.replaceAll('{prefix}', prefix)
+    : `${prefix}${entry.name}`;
 }
 
 function formatTime(date = new Date()) {

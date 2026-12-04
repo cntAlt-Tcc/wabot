@@ -41,11 +41,11 @@ test('itens vêm do registro, sem o próprio menu nem atalhos de menus', () => {
       { name: 'ban', scope: 'admin', aliases: ['ban'] }
     ]
   };
-  assert.deepEqual(commandItems(registry, 'member', '/'), ['/ping — Exibe a latência']);
+  assert.deepEqual(commandItems(registry, 'member', '/'), ['/ping']);
   assert.deepEqual(commandItems(registry, 'admin', '.'), ['.ban']);
 });
 
-test('submenus agrupam comandos em categorias e incluem uso e descrição', () => {
+test('submenus agrupam comandos em categorias e omitem descrições', () => {
   const sections = commandSections({
     list: [
       { name: 'mute', scope: 'admin', aliases: ['mute'], description: 'Silencia um membro', usage: '{prefix}mute @membro' },
@@ -55,8 +55,8 @@ test('submenus agrupam comandos em categorias e incluem uso e descrição', () =
   }, 'admin', '.');
 
   assert.deepEqual(sections.map(section => section.title), ['GERENCIAMENTO DE MEMBROS', 'INFORMAÇÕES DO GRUPO']);
-  assert.deepEqual(sections[0].items, ['.mute @membro — Silencia um membro', '.ban @membro — Remove um membro']);
-  assert.deepEqual(sections[1].items, ['.groupinfo — Exibe informações']);
+  assert.deepEqual(sections[0].items, ['.mute @membro', '.ban @membro']);
+  assert.deepEqual(sections[1].items, ['.groupinfo']);
 
   const menu = renderMenu({
     botName: 'WaBot',
@@ -68,6 +68,7 @@ test('submenus agrupam comandos em categorias e incluem uso e descrição', () =
   });
   assert.equal((menu.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
   assert.match(menu, /┃  › \.mute @membro/);
+  assert.doesNotMatch(menu, /Silencia um membro|Remove um membro|Exibe informações/);
 });
 
 test('menu inclui horário brasileiro e ping aproximado da mensagem recebida', () => {

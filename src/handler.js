@@ -9,6 +9,7 @@ import logger from './logger.js';
 import { extractText, isIgnorableContent, contextInfo } from './utils/message.js';
 import { getAfk, clearAfk } from './utils/afk.js';
 import { getImage } from './utils/images.js';
+import { getGroupImage } from './utils/group-images.js';
 
 const GROUP_CACHE_TTL_MS = 60_000;
 const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
@@ -244,7 +245,7 @@ async function handleParticipants(sock, update) {
   const type = isWelcome ? 'welcome' : 'leave';
   const template = settings[isWelcome ? 'welcomeText' : 'leaveText']
     || (isWelcome ? '👋 Seja bem-vindo(a), @{numero}!' : '👋 {nome} saiu do grupo.');
-  const image = await getImage(type);
+  const image = await getGroupImage(jid, type) || await getImage(type);
 
   for (const participant of participants) {
     const jidParticipant = typeof participant === 'string' ? participant : participant.id;
