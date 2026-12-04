@@ -37,40 +37,64 @@ export async function loadCommands(dir = defaultDir) {
     return registry;
   }
 
+  const jobs = [];
   for (const scope of scopes) {
     if (!SCOPES.includes(scope)) {
       logger.warn(`Pasta de comandos ignorada (escopo inválido): ${scope}`);
       continue;
     }
-
     const files = (await readdir(path.join(dir, scope), { withFileTypes: true }))
       .filter(item => item.isFile() && item.name.endsWith('.js'))
       .map(item => item.name)
       .sort();
+    for (const file of files) jobs.push({ scope, file });
+  }
 
-    for (const file of files) {
-      const fullPath = path.join(dir, scope, file);
-      try {
-        const module = await import(pathToFileURL(fullPath).href);
-        const command = module.default;
-        if (!command?.name || typeof command.handle !== 'function') {
-          throw new Error('export default precisa ter { name, handle }');
-        }
-        const entry = toEntry(command, scope, path.relative(process.cwd(), fullPath));
-        const duplicate = entry.aliases.find(alias => registry.byAlias.has(alias));
-        if (duplicate) throw new Error(`alias duplicado: "${duplicate}"`);
-        for (const alias of entry.aliases) registry.byAlias.set(alias, entry);
-        registry.byName.set(entry.name, entry);
-        registry.list.push(entry);
-      } catch (error) {
-        registry.errors.push({ file: `${scope}/${file}`, message: error.message });
-        logger.error(`Comando inválido ${scope}/${file}: ${error.message}`);
+  // Importar em paralelo: com dezenas de comandos, um a um atrasa a primeira
+  // mensagem depois de conectar. Promise.all preserva a ordem dos jobs.
+  const loaded = await Promise.all(jobs.map(async ({ scope, file }) => {
+    const fullPath = path.join(dir, scope, file);
+    try {
+      const module = await import(pathToFileURL(fullPath).href);
+      const command = module.default;
+      if (!command?.name || typeof command.handle !== 'function') {
+        throw new Error('export default precisa ter { name, handle }');
       }
+      return { entry: toEntry(command, scope, path.relative(process.cwd(), fullPath)) };
+    } catch (error) {
+      return { error: { file: `${scope}/${file}`, message: error.message } };
     }
+  }));
+
+  for (const item of loaded) {
+    if (item.error) {
+      registry.errors.push(item.error);
+      logger.error(`Comando inválido ${item.error.file}: ${item.error.message}`);
+      continue;
+    }
+    const entry = item.entry;
+    const duplicate = entry.aliases.find(alias => registry.byAlias.has(alias));
+    if (duplicate) {
+      const error = { file: entry.file, message: `alias duplicado: "${duplicate}"` };
+      registry.errors.push(error);
+      logger.error(`Comando inválido ${error.file}: ${error.message}`);
+      continue;
+    }
+    for (const alias of entry.aliases) registry.byAlias.set(alias, entry);
+    registry.byName.set(entry.name, entry);
+    registry.list.push(entry);
   }
 
   logger.info(`Comandos carregados: ${registry.list.length} (${registry.errors.length} com erro)`);
   return registry;
+}
+
+let registryPromise;
+
+/** Registro memoizado e compartilhado: aquece no boot e não recarrega por mensagem. */
+export function getRegistry(dir = defaultDir) {
+  if (!registryPromise) registryPromise = loadCommands(dir);
+  return registryPromise;
 }
 
 export function commandsByScope(registry) {

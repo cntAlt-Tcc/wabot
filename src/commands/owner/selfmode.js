@@ -3,11 +3,10 @@ import { updateSettings } from '../../settings.js';
 export default {
   name: 'selfmode',
   description: 'Faz o bot responder aos próprios comandos',
-  commands: ['selfmode', 'modoself', 'privado', 'botoff', 'boton'],
+  commands: ['selfmode', 'modoself', 'privado'],
   usage: '{prefix}selfmode [on/off]',
-  handle: async ({ reply, args, commandAlias, prefix }) => {
-    const fromAlias = commandAlias === 'botoff' ? 'on' : commandAlias === 'boton' ? 'off' : '';
-    const option = (args[0] || fromAlias).toLowerCase();
+  handle: async ({ reply, args, prefix }) => {
+    const option = (args[0] || '').toLowerCase();
     const settings = await updateSettings(current => {
       current.selfMode = option === 'on' ? true : option === 'off' ? false : !current.selfMode;
     });

@@ -30,6 +30,13 @@ export async function startServices() {
 }
 
 async function boot() {
+  // Carrega os comandos já na subida: sem isso a primeira mensagem depois de
+  // conectar espera a leitura de todas as pastas e imports.
+  const commands = getRegistry().catch(error => {
+    logger.warn(`Falha ao carregar os comandos: ${error.message}`);
+    return null;
+  });
+
   try {
     await ensureRootFolder();
     logger.info('Pasta remota do bot verificada');
@@ -55,6 +62,7 @@ async function boot() {
     return;
   }
 
+  await commands;
   await startConnection();
 
   try {

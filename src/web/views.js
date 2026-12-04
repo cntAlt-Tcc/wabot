@@ -138,6 +138,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
           <label>Donos (números separados por vírgula)
             <input name="ownerNumbers" id="f-ownerNumbers" placeholder="5511999999999, 5521988888888" />
           </label>
+          <label class="check"><input type="checkbox" name="botEnabled" id="f-botEnabled" /> Bot ligado (desligado = só donos usam comandos)</label>
           <label class="check"><input type="checkbox" name="selfMode" id="f-selfMode" /> Responder aos próprios comandos (modo self)</label>
           <label class="check"><input type="checkbox" name="readMessages" id="f-readMessages" /> Marcar mensagens como lidas</label>
           <button type="submit">Salvar configurações</button>

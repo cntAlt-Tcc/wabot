@@ -51,3 +51,10 @@ test('comandos essenciais existem', () => {
     assert.ok(registry.byName.has(name), `faltou o comando ${name}`);
   }
 });
+
+test('getRegistry devolve sempre o mesmo registro (memoizado)', async () => {
+  const { getRegistry } = await import('../src/commands.js');
+  const primeiro = await getRegistry();
+  const segundo = await getRegistry();
+  assert.equal(primeiro, segundo);
+});

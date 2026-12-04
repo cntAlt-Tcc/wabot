@@ -107,6 +107,8 @@ const COMMAND_CATEGORIES = {
   unblock: 'WHATSAPP',
   groups: 'WHATSAPP',
   poststatus: 'WHATSAPP',
+  boton: 'WHATSAPP',
+  botoff: 'WHATSAPP',
   addowner: 'DONOS',
   delowner: 'DONOS',
   fotomenu: 'IMAGENS',

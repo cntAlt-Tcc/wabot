@@ -159,3 +159,12 @@ porque o disco do Render é efêmero. Não existe banco local.
 - **Imagens:** `utils/images.js` (menu/welcome/leave) e `utils/group-images.js`
   (por grupo). Comandos `.imagem menu|boasvindas|saida`, `.fotomenu`,
   `.welcomeimage`, `.leaveimage`; o painel também envia e remove.
+
+## Ligar/desligar e carregamento
+
+- **`.botoff` / `.boton`** gravam `settings.botEnabled`. Desligado, `handler.handleMessage`
+  para antes dos comandos para quem não é dono (moderação de grupo continua).
+  O painel também tem o checkbox "Bot ligado".
+- **Registro de comandos**: `commands.getRegistry()` é memoizado e aquecido no
+  `boot()`; os arquivos são importados em paralelo (`Promise.all`). Sem isso a
+  primeira mensagem depois de conectar esperava todos os imports em série.
