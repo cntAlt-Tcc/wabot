@@ -4,6 +4,9 @@ import { contextInfo, unwrap } from './message.js';
 
 export const MAX_MEDIA_INPUT_BYTES = 5 * 1024 * 1024;
 export const MAX_STICKER_BYTES = 100 * 1024;
+export const MAX_VIEW_ONCE_BYTES = 16 * 1024 * 1024;
+const VIEW_ONCE_TYPES = ['image', 'video', 'audio'];
+const VIEW_ONCE_WRAPPERS = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'];
 
 const MAX_IMAGE_PIXELS = 12_000_000;
 const IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp']);
@@ -46,6 +49,59 @@ export async function downloadMediaFromMessage(message, types = ['image']) {
   }
 
   throw new Error(`Envie ou responda a ${types.map(type => type === 'sticker' ? 'uma figurinha' : 'uma imagem').join(' ou ')}.`);
+}
+
+/**
+ * Devolve o conteúdo interno de uma mensagem de visualização única.
+ * O WhatsApp embrulha a mídia em `viewOnceMessage*`, às vezes dentro de
+ * `ephemeralMessage`; sem desembrulhar não há como baixar a mídia.
+ */
+function viewOnceContentOf(message) {
+  let content = message?.message || message || {};
+  for (let depth = 0; depth < 4 && content; depth += 1) {
+    const wrapper = VIEW_ONCE_WRAPPERS.find(key => content[key]?.message);
+    if (wrapper) return content[wrapper].message;
+    if (content.ephemeralMessage?.message) content = content.ephemeralMessage.message;
+    else if (content.documentWithCaptionMessage?.message) content = content.documentWithCaptionMessage.message;
+    else break;
+  }
+  return null;
+}
+
+/**
+ * Baixa a mídia de uma mensagem (ou da citada) de visualização única para
+ * reenviá-la como mídia normal. É o oposto de `downloadMediaFromMessage`, que
+ * recusa visualização única: aqui é justamente o alvo.
+ */
+export async function downloadViewOnceMedia(message) {
+  const candidates = [message?.message, contextInfo(message).quotedMessage]
+    .map(viewOnceContentOf)
+    .filter(Boolean);
+
+  for (const content of candidates) {
+    for (const type of VIEW_ONCE_TYPES) {
+      const media = content[`${type}Message`];
+      if (!media) continue;
+
+      const stream = await downloadContentFromMessage(media, type);
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        size += chunk.length;
+        if (size > MAX_VIEW_ONCE_BYTES) throw new Error('A mídia deve ter no máximo 16 MB.');
+        chunks.push(chunk);
+      }
+      if (!size) throw new Error('Não foi possível baixar a mídia da mensagem.');
+      return {
+        buffer: Buffer.concat(chunks),
+        type,
+        mimeType: media.mimetype || '',
+        caption: media.caption || ''
+      };
+    }
+  }
+
+  throw new Error('Marque ou responda a uma imagem, vídeo ou áudio de visualização única.');
 }
 
 async function imageMetadata(buffer) {
@@ -138,6 +194,7 @@ export async function createMeme(buffer, topText, bottomText) {
 
 export default {
   downloadMediaFromMessage,
+  downloadViewOnceMedia,
   createSticker,
   createFlippedSticker,
   convertStickerToImage,

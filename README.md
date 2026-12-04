@@ -81,7 +81,7 @@ Layout na pasta `/wabot`:
 Prefixo padrão `/` (mude no painel ou com `/setprefix`).
 
 **Membro**
-`/menu` `/ping` `/id` `/afk [motivo|off]` `/poll Pergunta | Opção 1 | Opção 2` `/warns [@membro]` `/sticker` (imagem/figurinha) `/figu_flip` (imagem/figurinha) `/toimage` (respondendo a figurinha) `/smeme texto de cima | texto de baixo` (respondendo a imagem) `/fazer_qr <texto>`
+`/menu` `/ping` `/id` `/afk [motivo|off]` `/poll Pergunta | Opção 1 | Opção 2` `/warns [@membro]` `/sticker` (imagem/figurinha) `/figu_flip` (imagem/figurinha) `/toimage` (respondendo a figurinha) `/smeme texto de cima | texto de baixo` (respondendo a imagem) `/revelar` (respondendo a imagem, vídeo ou áudio de visualização única) `/fazer_qr <texto>`
 
 **Administração (grupo, admin ou dono)**
 `/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/autoreply on|off|list|add gatilho | resposta | remove gatilho` `/mute @membro` `/unmute @membro` `/ban @membro` `/add <número>` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
