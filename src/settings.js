@@ -4,6 +4,7 @@ import logger from './logger.js';
 
 const document = createDocument('config.json', () => ({
   botName: config.defaults.botName,
+  ownerName: config.defaults.ownerName,
   prefix: config.defaults.prefix,
   ownerNumbers: config.defaults.ownerNumber ? [config.defaults.ownerNumber] : [],
   ownerLids: [],
@@ -24,6 +25,7 @@ async function readSettings() {
   const stored = await document.read();
   return {
     botName: stored.botName || config.defaults.botName,
+    ownerName: stored.ownerName || config.defaults.ownerName,
     prefix: stored.prefix || config.defaults.prefix,
     // O dono definido no ambiente (.env) sempre conta, mesmo que o painel mude a lista.
     ownerNumbers: normalizeList([...(stored.ownerNumbers || []), config.defaults.ownerNumber]),
@@ -38,6 +40,7 @@ async function updateSettings(mutator) {
   const result = await document.update(current => {
     const merged = {
       botName: current.botName || config.defaults.botName,
+      ownerName: current.ownerName || config.defaults.ownerName,
       prefix: current.prefix || config.defaults.prefix,
       ownerNumbers: normalizeList(current.ownerNumbers),
       ownerLids: normalizeList(current.ownerLids),
@@ -48,6 +51,7 @@ async function updateSettings(mutator) {
     const output = mutator(merged) || merged;
     Object.assign(current, {
       botName: output.botName,
+      ownerName: output.ownerName,
       prefix: output.prefix,
       ownerNumbers: normalizeList(output.ownerNumbers),
       ownerLids: normalizeList(output.ownerLids),

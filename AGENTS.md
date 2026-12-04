@@ -63,8 +63,9 @@ porque o disco do Render é efêmero. Não existe banco local.
   **não** reconecta (precisa parear de novo pelo painel).
 - `src/handler.js` — pipeline de `messages.upsert`: filtra status/broadcast,
   desembrulha ephemeral/viewOnce, extrai texto, resolve remetente, aplica
-  regras do grupo (mute, anti-link, somente admins), trata AFK e chama o
-  roteador. `group-participants.update` envia mensagens de entrada e saída.
+  regras do grupo (mute, anti-link, somente admins), respostas automáticas,
+  trata AFK e chama o roteador. `group-participants.update` envia mensagens
+  de entrada e saída.
 - `src/commands.js` — carrega `src/commands/<escopo>/*.js`. **O escopo vem da
   pasta** (`member`, `admin`, `owner`) e é aplicado pelo roteador; o comando
   não repete a checagem. Aliases duplicados são erro de carregamento.
@@ -132,5 +133,7 @@ porque o disco do Render é efêmero. Não existe banco local.
   conectada e cada comando é executado duas vezes.
 - **Dedupe de mensagem:** `alreadyHandled()` descarta o mesmo `key.id` vindo de
   dois sockets ou de `notify` + `append`.
-- **Menu:** as listas saem do registro (`commandItems`) e omitem comandos de
+- **Menu:** as listas saem do registro (`commandSections`) e omitem comandos de
   navegação (`menu`, `menumemb`, `menuadm`, `menudono`), sem seção de atalhos.
+  O menu principal é compacto; submenus compartilham moldura e agrupam comandos
+  com uso e descrição.

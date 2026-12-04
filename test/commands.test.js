@@ -42,7 +42,8 @@ test('aliases não se repetem e são minúsculos', () => {
 test('comandos essenciais existem', () => {
   for (const name of [
     'menu', 'ping', 'id', 'antilink', 'ban', 'welcome', 'setprefix', 'logout',
-    'stats', 'image', 'hidetag', 'link', 'setgroupname', 'setgroupdesc'
+    'stats', 'image', 'hidetag', 'link', 'setgroupname', 'setgroupdesc',
+    'poll', 'groupmode', 'warn', 'unwarn', 'warns', 'autoreply'
   ]) {
     assert.ok(registry.byName.has(name), `faltou o comando ${name}`);
   }

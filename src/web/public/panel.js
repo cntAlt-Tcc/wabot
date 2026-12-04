@@ -94,6 +94,7 @@
 
     if (!state.settingsLoaded && data.settings) {
       $('f-botName').value = data.settings.botName || '';
+      $('f-ownerName').value = data.settings.ownerName || '';
       $('f-prefix').value = data.settings.prefix || '';
       $('f-ownerNumbers').value = (data.settings.ownerNumbers || []).join(', ');
       $('f-selfMode').checked = Boolean(data.settings.selfMode);
@@ -231,6 +232,7 @@
     event.preventDefault();
     const payload = {
       botName: $('f-botName').value.trim(),
+      ownerName: $('f-ownerName').value.trim(),
       prefix: $('f-prefix').value.trim(),
       ownerNumbers: $('f-ownerNumbers').value.split(',').map(value => value.replace(/\D/g, '')).filter(Boolean),
       selfMode: $('f-selfMode').checked,

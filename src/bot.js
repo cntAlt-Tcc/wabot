@@ -6,6 +6,8 @@ import { claimInstance } from './utils/instance.js';
 import logger from './logger.js';
 
 let startupPromise;
+let instanceRetryTimer;
+const INSTANCE_RETRY_MS = 30_000;
 
 /**
  * Sobe o WhatsApp e as pastas remotas. As etapas de armazenamento são avisos,
@@ -31,12 +33,19 @@ async function boot() {
 
   const claim = await claimInstance();
   if (!claim.ok) {
-    startupPromise = undefined;
+    const heartbeatAge = Math.max(0, Math.round((Date.now() - Number(claim.owner.at || 0)) / 1000));
     logger.warn(
-      `Outra instância (${claim.owner.id}) está ativa: esta não vai conectar. ` +
-      'Tentando de novo em 30s.'
+      `Outra instância (${claim.owner.id}) está ativa (último sinal há ${heartbeatAge}s): ` +
+      'esta não vai conectar.'
     );
-    setTimeout(() => startServices().catch(() => {}), 30_000).unref?.();
+    if (!instanceRetryTimer) {
+      instanceRetryTimer = setTimeout(() => {
+        instanceRetryTimer = undefined;
+        startupPromise = undefined;
+        startServices().catch(error => logger.error(`Falha ao tentar iniciar o bot novamente: ${error.message}`));
+      }, INSTANCE_RETRY_MS);
+      instanceRetryTimer.unref?.();
+    }
     return;
   }
 
@@ -62,6 +71,10 @@ export async function flushAll() {
 }
 
 export async function shutdown() {
+  if (instanceRetryTimer) {
+    clearTimeout(instanceRetryTimer);
+    instanceRetryTimer = undefined;
+  }
   await flushAll();
   await stopConnection();
 }

@@ -25,6 +25,7 @@ const config = {
   },
   defaults: {
     botName: process.env.CONFIG_BOT_NAME?.trim() || 'WaBot',
+    ownerName: process.env.CONFIG_OWNER_NAME?.trim() || 'Dono',
     prefix: process.env.CONFIG_PREFIX?.trim() || '/',
     ownerNumber: onlyDigits(process.env.CONFIG_OWNER_NUMBER)
   }

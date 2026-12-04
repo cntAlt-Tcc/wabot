@@ -100,6 +100,21 @@ function buildContext({ sock, message, jid, isGroup, identities, metadata, setti
   };
 }
 
+async function handleAutoReply({ sock, message, jid, text, doc, prefix }) {
+  if (!text || text.trim().startsWith(prefix)) return false;
+  const settings = await doc.read();
+  if (!settings.autoReplyEnabled || !Array.isArray(settings.autoReplies)) return false;
+
+  const normalized = text.trim().toLocaleLowerCase('pt-BR');
+  const response = settings.autoReplies.find(item =>
+    item?.trigger && item.trigger.toLocaleLowerCase('pt-BR') === normalized
+  )?.response;
+  if (!response) return false;
+
+  await sock.sendMessage(jid, { text: response }, { quoted: message });
+  return true;
+}
+
 
 async function handleAfk({ sock, message, jid, isGroup, identities, text, settings }) {
   const mine = await getAfk(identities.number);
@@ -187,6 +202,7 @@ async function handleMessage(sock, message) {
     const doc = groupDocument(jid);
     const blocked = await enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, doc });
     if (blocked) return;
+    if (await handleAutoReply({ sock, message, jid, text, doc, prefix: settings.prefix })) return;
   }
 
   // Mídia sem texto também precisa passar pelas regras (mute/somente admins),
@@ -272,5 +288,5 @@ export function attachHandlers(sock, { logger }) {
   });
 }
 
-export { handleMessage, groupDocument, invalidateGroupMetadata };
+export { handleMessage, handleAutoReply, groupDocument, invalidateGroupMetadata };
 export default attachHandlers;

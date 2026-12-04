@@ -16,6 +16,7 @@ A ideia é a mesma do seu bot de Discord: um único processo Node que fica onlin
 - **Comandos por pasta** (`member`, `admin`, `owner`) com permissão automática.
 - **Estado remoto** em JSON: configurações, grupos, AFK, logs e runtime.
 - **Recursos nativos do WhatsApp**: administração de grupos, menções e mensagens de entrada/saída com imagens personalizadas.
+- O menu principal mostra apenas identidade, horário, latência aproximada e navegação; os submenus descrevem os comandos por categoria.
 
 ## Como o estado é guardado
 
@@ -32,7 +33,7 @@ Layout na pasta `/wabot`:
 | --- | --- |
 | `auth/creds.json` | credenciais da sessão do WhatsApp |
 | `auth/keys/<tipo>.json` | chaves Signal (uma por categoria) |
-| `config.json` | nome, prefixo, donos, modo self, marcar como lido |
+| `config.json` | nome do bot e do dono, prefixo, donos, modo self, marcar como lido |
 | `groups/<id>.json` | anti-link, boas-vindas, silenciados, somente admins |
 | `images/menu.json` | imagem usada no menu |
 | `images/welcome.json` | imagem usada quando alguém entra em um grupo |
@@ -63,7 +64,7 @@ Layout na pasta `/wabot`:
    | `CONFIG_OWNER_NUMBER` | recomendado | seu número (DDI+DDD+número), dono inicial |
    | `CONFIG_STORAGE_API_URL` | não | padrão `https://apifile.netlify.app` |
    | `CONFIG_STORAGE_ROOT` | não | padrão `/wabot` |
-   | `CONFIG_BOT_NAME` / `CONFIG_PREFIX` | não | padrão `WaBot` / `/` |
+   | `CONFIG_BOT_NAME` / `CONFIG_OWNER_NAME` / `CONFIG_PREFIX` | não | padrão `WaBot` / `Dono` / `/` |
 
 3. **Conecte o número**: abra `https://SEU-SERVICO.onrender.com/painel`, entre com a senha e:
    - **QR Code**: WhatsApp → Dispositivos conectados → Conectar dispositivo → escaneie;
@@ -80,13 +81,13 @@ Layout na pasta `/wabot`:
 Prefixo padrão `/` (mude no painel ou com `/setprefix`).
 
 **Membro**
-`/menu` `/ping` `/id` `/afk [motivo|off]`
+`/menu` `/ping` `/id` `/afk [motivo|off]` `/poll Pergunta | Opção 1 | Opção 2` `/warns [@membro]`
 
 **Administração (grupo, admin ou dono)**
-`/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/mute @membro` `/unmute @membro` `/ban @membro` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
+`/antilink on|off` `/onlyadmin on|off` `/welcome on|off|set <texto>` `/autoreply on|off|list|add gatilho | resposta | remove gatilho` `/mute @membro` `/unmute @membro` `/ban @membro` `/promote @membro` `/demote @membro` `/tagall [msg]` `/delete` (respondendo) `/groupinfo`
 
 **Administração de grupo**
-`/welcome saida on|off|set <texto>` `/link` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/hidetag [mensagem]`
+`/welcome saida on|off|set <texto>` `/link` `/groupmode abrir|fechar` `/warn @membro` `/unwarn @membro` `/setgroupname <nome>` `/setgroupdesc <descrição>` `/hidetag [mensagem]`
 
 **Dono**
 `/setprefix <novo>` `/setname <nome>` `/imagem menu|boasvindas|saida` (respondendo a uma imagem) `/addowner <número|@membro>` `/delowner <número|@membro>` `/selfmode on|off` `/stats` `/logs [n]` `/restart` `/logout`

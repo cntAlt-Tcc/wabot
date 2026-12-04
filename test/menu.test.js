@@ -1,18 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMenu, commandItems } from '../src/utils/menu.js';
+import { renderMenu, commandItems, commandSections, menuDetails } from '../src/utils/menu.js';
 
-test('menu tem apresentação clara com seções separadas', () => {
+test('menu principal segue o formato compacto de cabeçalho, status e navegação', () => {
   const texto = renderMenu({
     botName: 'WaBot',
+    ownerName: 'Vitor',
     userName: 'Vitor',
-    sections: [{ title: 'MENU PRINCIPAL', items: ['.menumemb', '.menuadm'] }]
+    time: '21:54',
+    ping: '~40ms',
+    sections: [],
+    navigation: ['.menudono', '.menumemb', '.menuadm']
   });
 
-  assert.match(texto, /🤖 \*WaBot\*/);
-  assert.match(texto, /Olá, \*Vitor\*!/);
-  assert.match(texto, /┌─「 \*MENU PRINCIPAL\* 」/);
-  assert.match(texto, /│  \.menumemb/);
+  assert.match(texto, /╭━─━─────────────━─━╮/);
+  assert.match(texto, /╰╮ _WaBot \/ By Vitor_/);
+  assert.match(texto, /> 21:54 \| Vitor \| Ping: ~40ms/);
+  assert.match(texto, /┃\.menudono \| \.menumemb \| \.menuadm/);
+  assert.equal((texto.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
 });
 
 test('seção vazia não aparece', () => {
@@ -23,18 +28,53 @@ test('seção vazia não aparece', () => {
   });
   assert.ok(!texto.includes('VAZIA'));
   assert.ok(texto.includes('CHEIA'));
+  assert.equal((texto.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
 });
 
 test('itens vêm do registro, sem o próprio menu nem atalhos de menus', () => {
   const registry = {
     list: [
-      { name: 'ping', scope: 'member', aliases: ['ping'] },
+      { name: 'ping', scope: 'member', aliases: ['ping'], description: 'Exibe a latência', usage: '{prefix}ping' },
       { name: 'menu', scope: 'member', aliases: ['menu', 'ajuda'] },
       { name: 'menumemb', scope: 'member', aliases: ['menumemb'] },
       { name: 'menuadm', scope: 'member', aliases: ['menuadm'] },
       { name: 'ban', scope: 'admin', aliases: ['ban'] }
     ]
   };
-  assert.deepEqual(commandItems(registry, 'member', '/'), ['/ping']);
+  assert.deepEqual(commandItems(registry, 'member', '/'), ['/ping — Exibe a latência']);
   assert.deepEqual(commandItems(registry, 'admin', '.'), ['.ban']);
+});
+
+test('submenus agrupam comandos em categorias e incluem uso e descrição', () => {
+  const sections = commandSections({
+    list: [
+      { name: 'mute', scope: 'admin', aliases: ['mute'], description: 'Silencia um membro', usage: '{prefix}mute @membro' },
+      { name: 'groupinfo', scope: 'admin', aliases: ['groupinfo'], description: 'Exibe informações', usage: '{prefix}groupinfo' },
+      { name: 'ban', scope: 'admin', aliases: ['ban'], description: 'Remove um membro', usage: '{prefix}ban @membro' }
+    ]
+  }, 'admin', '.');
+
+  assert.deepEqual(sections.map(section => section.title), ['GERENCIAMENTO DE MEMBROS', 'INFORMAÇÕES DO GRUPO']);
+  assert.deepEqual(sections[0].items, ['.mute @membro — Silencia um membro', '.ban @membro — Remove um membro']);
+  assert.deepEqual(sections[1].items, ['.groupinfo — Exibe informações']);
+
+  const menu = renderMenu({
+    botName: 'WaBot',
+    ownerName: 'Vitor',
+    userName: 'Ana',
+    time: '21:54',
+    ping: '~40ms',
+    sections
+  });
+  assert.equal((menu.match(/╭━─━─────────────━─━╮/g) || []).length, 2);
+  assert.match(menu, /┃  › \.mute @membro/);
+});
+
+test('menu inclui horário brasileiro e ping aproximado da mensagem recebida', () => {
+  const details = menuDetails({
+    pushName: 'Ana',
+    message: { messageTimestamp: 1_700_000_000 },
+    now: new Date(1_700_000_000_125)
+  });
+  assert.deepEqual(details, { userName: 'Ana', time: '19:13', ping: '~125ms' });
 });

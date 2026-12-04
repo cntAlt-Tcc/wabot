@@ -101,6 +101,7 @@ test('/api/status devolve status, configurações e armazenamento', async () => 
   assert.equal(typeof body.status.uptimeSeconds, 'number');
   assert.equal(body.settings.prefix, '/');
   assert.equal(body.settings.botName, 'WaBot');
+  assert.equal(body.settings.ownerName, 'Dono');
   assert.ok(body.settings.ownerNumbers.includes('5511999999999'));
   assert.deepEqual(body.images, { menu: false, welcome: false, leave: false });
   assert.equal(body.storage.root, '/wabot');
@@ -110,6 +111,7 @@ test('POST /api/settings grava e reflete no /api/status', async () => {
   const { cookie } = await login();
   const response = await postJson('/api/settings', {
     botName: 'Bot de Teste',
+    ownerName: 'Vitor',
     prefix: '!',
     ownerNumbers: ['5511988888888'],
     selfMode: true,
@@ -119,6 +121,7 @@ test('POST /api/settings grava e reflete no /api/status', async () => {
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.settings.botName, 'Bot de Teste');
+  assert.equal(body.settings.ownerName, 'Vitor');
   assert.equal(body.settings.prefix, '!');
   assert.equal(body.settings.selfMode, true);
 
@@ -126,6 +129,7 @@ test('POST /api/settings grava e reflete no /api/status', async () => {
   assert.ok(api.files.has('/wabot/config.json'), 'config.json deveria estar na pasta remota');
   const stored = JSON.parse(api.files.get('/wabot/config.json'));
   assert.equal(stored.botName, 'Bot de Teste');
+  assert.equal(stored.ownerName, 'Vitor');
   assert.deepEqual(stored.ownerNumbers, ['5511988888888']);
 
   const status = await (await get('/api/status', cookie)).json();

@@ -1,15 +1,16 @@
-import { renderMenu, commandItems } from '../../utils/menu.js';
+import { renderMenu, commandSections, menuDetails } from '../../utils/menu.js';
 
 export default {
   name: 'menumemb',
   description: 'Menu de comandos para membros',
   commands: ['menumemb', 'menumembro'],
   usage: '{prefix}menumemb',
-  handle: async ({ reply, prefix, settings, registry, pushName }) => {
+  handle: async ({ reply, prefix, settings, registry, pushName, message }) => {
     await reply(renderMenu({
       botName: settings.botName,
-      userName: pushName || 'Usuário',
-      sections: [{ title: 'MEMBROS', items: commandItems(registry, 'member', prefix) }]
+      ownerName: settings.ownerName,
+      ...menuDetails({ pushName, message }),
+      sections: commandSections(registry, 'member', prefix)
     }));
   }
 };

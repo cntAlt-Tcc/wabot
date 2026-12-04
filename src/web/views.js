@@ -133,6 +133,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
         <h2>Configurações</h2>
         <form id="settings-form">
           <label>Nome do bot <input name="botName" id="f-botName" maxlength="40" /></label>
+          <label>Nome do dono (no menu) <input name="ownerName" id="f-ownerName" maxlength="40" /></label>
           <label>Prefixo <input name="prefix" id="f-prefix" maxlength="3" /></label>
           <label>Donos (números separados por vírgula)
             <input name="ownerNumbers" id="f-ownerNumbers" placeholder="5511999999999, 5521988888888" />

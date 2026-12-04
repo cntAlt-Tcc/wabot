@@ -166,9 +166,15 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
       response.status(400).json({ ok: false, error: 'O prefixo deve ter no máximo 3 caracteres.' });
       return;
     }
+    const ownerName = String(body.ownerName || '').trim();
+    if (ownerName.length > 40) {
+      response.status(400).json({ ok: false, error: 'O nome do dono deve ter no máximo 40 caracteres.' });
+      return;
+    }
 
     const settings = await updateSettings(current => {
       current.botName = String(body.botName || current.botName).trim() || current.botName;
+      current.ownerName = ownerName || current.ownerName;
       current.prefix = prefix || current.prefix;
       if (Array.isArray(body.ownerNumbers)) current.ownerNumbers = body.ownerNumbers;
       if (typeof body.selfMode === 'boolean') current.selfMode = body.selfMode;

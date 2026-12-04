@@ -112,6 +112,9 @@ export function createGroupDocument(groupId) {
     leaveText: '',
     onlyAdmins: false,
     muted: {},
+    warnings: {},
+    autoReplyEnabled: false,
+    autoReplies: [],
     createdAt: new Date().toISOString()
   }));
 }
