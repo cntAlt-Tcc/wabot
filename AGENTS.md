@@ -129,8 +129,9 @@ porque o disco do Render é efêmero. Não existe banco local.
 - **Dono por LID:** quando o dono fala com os dois formatos, `learnOwnerLids()`
   guarda o LID em `ownerLids` para as próximas mensagens.
 - **Uma instância só:** `utils/instance.js` grava `instance.json` com heartbeat
-  de 30s (stale em 90s). Sem isso, a instância antiga de um deploy continua
-  conectada e cada comando é executado duas vezes.
+  de 30s (stale em 90s) e libera a trava no shutdown gracioso. Sem isso, a
+  instância antiga de um deploy continua conectada e cada comando é executado
+  duas vezes.
 - **Dedupe de mensagem:** `alreadyHandled()` descarta o mesmo `key.id` vindo de
   dois sockets ou de `notify` + `append`.
 - **Menu:** as listas saem do registro (`commandSections`) e omitem comandos de

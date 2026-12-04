@@ -7,6 +7,8 @@ const STALE_MS = 90_000;
 const id = `${process.env.RENDER_INSTANCE_ID || 'local'}-${Math.random().toString(36).slice(2, 8)}`;
 
 let timer = null;
+let heartbeatInFlight = Promise.resolve();
+let heartbeatRunning = false;
 let owner = true;
 
 async function readLock() {
@@ -28,18 +30,24 @@ async function writeLock() {
 
 function startHeartbeat() {
   if (timer) return;
-  timer = setInterval(async () => {
-    try {
-      if (isForeignFresh(await readLock())) {
-        if (owner) logger.warn('Outra instância assumiu o bot: esta não vai mais responder.');
-        owner = false;
-        return;
+  timer = setInterval(() => {
+    if (heartbeatRunning) return;
+    heartbeatRunning = true;
+    heartbeatInFlight = (async () => {
+      try {
+        if (isForeignFresh(await readLock())) {
+          if (owner) logger.warn('Outra instância assumiu o bot: esta não vai mais responder.');
+          owner = false;
+          return;
+        }
+        owner = true;
+        await writeLock();
+      } catch (error) {
+        logger.warn(`Falha ao renovar a trava da instância: ${error.message}`);
+      } finally {
+        heartbeatRunning = false;
       }
-      owner = true;
-      await writeLock();
-    } catch {
-      // armazenamento instável: tenta de novo no próximo ciclo
-    }
+    })();
   }, HEARTBEAT_MS);
   timer.unref?.();
 }
@@ -69,8 +77,24 @@ export async function claimInstance() {
   return { ok: true };
 }
 
+export async function releaseInstance() {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+  owner = false;
+  await heartbeatInFlight;
+
+  const current = await readLock();
+  if (current?.id !== id) return false;
+
+  await storage.deleteFile(FILE);
+  logger.info('Trava da instância liberada');
+  return true;
+}
+
 export function isInstanceOwner() {
   return owner;
 }
 
-export default { claimInstance, isInstanceOwner };
+export default { claimInstance, releaseInstance, isInstanceOwner };

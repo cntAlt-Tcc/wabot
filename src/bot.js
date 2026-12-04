@@ -2,7 +2,7 @@ import { ensureRootFolder, writeFile } from './storage.js';
 import { startConnection, stopConnection, flushAuth } from './connection.js';
 import { flushAllDocuments } from './utils/document.js';
 import { getStatus } from './runtime.js';
-import { claimInstance } from './utils/instance.js';
+import { claimInstance, releaseInstance } from './utils/instance.js';
 import logger from './logger.js';
 
 let startupPromise;
@@ -75,8 +75,13 @@ export async function shutdown() {
     clearTimeout(instanceRetryTimer);
     instanceRetryTimer = undefined;
   }
-  await flushAll();
   await stopConnection();
+  await flushAll();
+  try {
+    await releaseInstance();
+  } catch (error) {
+    logger.warn(`Não foi possível liberar a trava da instância: ${error.message}`);
+  }
 }
 
 export { getStatus };
