@@ -145,13 +145,17 @@ function handleConnectionUpdate(sock, update) {
     const statusCode = lastDisconnect?.error?.output?.statusCode;
     const reason = lastDisconnect?.error?.message || 'conexão encerrada';
 
-    if (statusCode === DisconnectReason.loggedOut || statusCode === DisconnectReason.badSession) {
+    const banned = statusCode === DisconnectReason.forbidden;
+    if (banned || statusCode === DisconnectReason.loggedOut || statusCode === DisconnectReason.badSession) {
       // Sessão inválida não se recupera reconectando. Descartar o socket e o
       // estado em memória é obrigatório: sem isso o próximo pareamento reusa
       // credenciais velhas e o WhatsApp devolve 401 de novo, em loop.
-      const mensagem = statusCode === DisconnectReason.loggedOut
-        ? 'Sessão encerrada no WhatsApp. Conecte o número novamente.'
-        : 'Sessão inválida. Conecte o número novamente pelo painel.';
+      // 403 é banimento: reconectar em loop piora a situação, então para aqui.
+      const mensagem = banned
+        ? 'Número bloqueado pelo WhatsApp. O bot não vai reconectar; conecte outro número pelo painel.'
+        : statusCode === DisconnectReason.loggedOut
+          ? 'Sessão encerrada no WhatsApp. Gere um novo código no painel.'
+          : 'Sessão inválida. Conecte o número novamente pelo painel.';
       socket = null;
       started = false;
       handlersAttachedFor = null;

@@ -7,6 +7,18 @@ export const MAX_STICKER_BYTES = 100 * 1024;
 export const MAX_VIEW_ONCE_BYTES = 16 * 1024 * 1024;
 const VIEW_ONCE_TYPES = ['image', 'video', 'audio'];
 const VIEW_ONCE_WRAPPERS = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'];
+// A mesma mídia chega embrulhada em camadas diferentes (efêmera, visualização
+// única, documento com legenda); só procurar o embrulho externo perde a mídia.
+const CONTENT_WRAPPERS = [
+  ...VIEW_ONCE_WRAPPERS,
+  'ephemeralMessage',
+  'documentWithCaptionMessage',
+  'associatedChildMessage',
+  'editedMessage'
+];
+const VIEW_ONCE_CACHE_LIMIT = 100;
+const VIEW_ONCE_CACHE_TTL_MS = 30 * 60_000;
+const viewOnceCache = new Map();
 
 const MAX_IMAGE_PIXELS = 12_000_000;
 const IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp']);
@@ -37,35 +49,67 @@ export async function downloadMediaFromMessage(message, types = ['image']) {
     return { buffer: Buffer.concat(chunks), type, mimeType: media.mimetype || '' };
   }
 
-  function containsViewOnce(message) {
-    let content = message?.message || message || {};
-    for (let depth = 0; depth < 5 && content; depth += 1) {
-      if (content.viewOnceMessage || content.viewOnceMessageV2 || content.viewOnceMessageV2Extension) return true;
-      if (content.ephemeralMessage?.message) content = content.ephemeralMessage.message;
-      else if (content.documentWithCaptionMessage?.message) content = content.documentWithCaptionMessage.message;
-      else break;
-    }
-    return false;
-  }
-
   throw new Error(`Envie ou responda a ${types.map(type => type === 'sticker' ? 'uma figurinha' : 'uma imagem').join(' ou ')}.`);
 }
 
 /**
- * Devolve o conteúdo interno de uma mensagem de visualização única.
- * O WhatsApp embrulha a mídia em `viewOnceMessage*`, às vezes dentro de
- * `ephemeralMessage`; sem desembrulhar não há como baixar a mídia.
+ * Abre todos os embrulhos (efêmera, visualização única, documento com legenda)
+ * e devolve o conteúdo de mídia e se havia embrulho de visualização única.
  */
-function viewOnceContentOf(message) {
-  let content = message?.message || message || {};
-  for (let depth = 0; depth < 4 && content; depth += 1) {
-    const wrapper = VIEW_ONCE_WRAPPERS.find(key => content[key]?.message);
-    if (wrapper) return content[wrapper].message;
-    if (content.ephemeralMessage?.message) content = content.ephemeralMessage.message;
-    else if (content.documentWithCaptionMessage?.message) content = content.documentWithCaptionMessage.message;
-    else break;
+function unwrapContent(raw) {
+  let content = raw?.message || raw || {};
+  let viewOnce = false;
+  for (let depth = 0; depth < 5 && content; depth += 1) {
+    const wrapper = CONTENT_WRAPPERS.find(key => content[key]?.message);
+    if (!wrapper) break;
+    if (VIEW_ONCE_WRAPPERS.includes(wrapper)) viewOnce = true;
+    content = content[wrapper].message;
+  }
+  return { content: content && typeof content === 'object' ? content : {}, viewOnce };
+}
+
+function mediaOf(content) {
+  for (const type of VIEW_ONCE_TYPES) {
+    const media = content?.[`${type}Message`];
+    if (media) return { type, media };
   }
   return null;
+}
+
+function containsViewOnce(raw) {
+  const { content, viewOnce } = unwrapContent(raw);
+  if (viewOnce) return true;
+  return mediaOf(content)?.media?.viewOnce === true;
+}
+
+/**
+ * Guarda a mídia de visualização única recebida. Alguns clientes citam a
+ * mensagem sem a mídia (só com o stanzaId), então revelar depois que ela foi
+ * aberta só funciona com esta cópia em memória.
+ */
+export function rememberViewOnceMessage(message) {
+  const id = message?.key?.id;
+  if (!id) return;
+  const { content, viewOnce } = unwrapContent(message?.message);
+  const media = mediaOf(content);
+  if (!media || (!viewOnce && media.media.viewOnce !== true)) return;
+
+  viewOnceCache.delete(id);
+  viewOnceCache.set(id, { content, at: Date.now() });
+  while (viewOnceCache.size > VIEW_ONCE_CACHE_LIMIT) {
+    viewOnceCache.delete(viewOnceCache.keys().next().value);
+  }
+}
+
+function cachedViewOnce(stanzaId) {
+  if (!stanzaId) return null;
+  const entry = viewOnceCache.get(stanzaId);
+  if (!entry) return null;
+  if (Date.now() - entry.at > VIEW_ONCE_CACHE_TTL_MS) {
+    viewOnceCache.delete(stanzaId);
+    return null;
+  }
+  return entry.content;
 }
 
 /**
@@ -74,31 +118,40 @@ function viewOnceContentOf(message) {
  * recusa visualização única: aqui é justamente o alvo.
  */
 export async function downloadViewOnceMedia(message) {
-  const candidates = [message?.message, contextInfo(message).quotedMessage]
-    .map(viewOnceContentOf)
-    .filter(Boolean);
+  const info = contextInfo(message);
+  const current = unwrapContent(message?.message);
+  const quoted = unwrapContent(info.quotedMessage);
+  const targets = [];
 
-  for (const content of candidates) {
-    for (const type of VIEW_ONCE_TYPES) {
-      const media = content[`${type}Message`];
-      if (!media) continue;
+  const currentMedia = mediaOf(current.content);
+  if (currentMedia && (current.viewOnce || currentMedia.media.viewOnce === true)) {
+    targets.push(currentMedia);
+  }
 
-      const stream = await downloadContentFromMessage(media, type);
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of stream) {
-        size += chunk.length;
-        if (size > MAX_VIEW_ONCE_BYTES) throw new Error('A mídia deve ter no máximo 16 MB.');
-        chunks.push(chunk);
-      }
-      if (!size) throw new Error('Não foi possível baixar a mídia da mensagem.');
-      return {
-        buffer: Buffer.concat(chunks),
-        type,
-        mimeType: media.mimetype || '',
-        caption: media.caption || ''
-      };
+  // A citação pode chegar sem o embrulho de visualização única (achatada pelo
+  // cliente), então qualquer mídia citada serve.
+  const quotedMedia = mediaOf(quoted.content);
+  if (quotedMedia) targets.push(quotedMedia);
+
+  const storedMedia = mediaOf(cachedViewOnce(info.stanzaId) || {});
+  if (storedMedia) targets.push(storedMedia);
+
+  for (const { type, media } of targets) {
+    const stream = await downloadContentFromMessage(media, type);
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of stream) {
+      size += chunk.length;
+      if (size > MAX_VIEW_ONCE_BYTES) throw new Error('A mídia deve ter no máximo 16 MB.');
+      chunks.push(chunk);
     }
+    if (!size) throw new Error('Não foi possível baixar a mídia da mensagem.');
+    return {
+      buffer: Buffer.concat(chunks),
+      type,
+      mimeType: media.mimetype || '',
+      caption: media.caption || ''
+    };
   }
 
   throw new Error('Marque ou responda a uma imagem, vídeo ou áudio de visualização única.');
@@ -195,6 +248,7 @@ export async function createMeme(buffer, topText, bottomText) {
 export default {
   downloadMediaFromMessage,
   downloadViewOnceMedia,
+  rememberViewOnceMessage,
   createSticker,
   createFlippedSticker,
   convertStickerToImage,

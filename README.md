@@ -172,5 +172,8 @@ O painel mostra o limite medido na linha *Formato de URL* (ex.: `absoluta (%2F..
 
 - **Render free hiberna**: use o ping em `/on`. Sem isso, não fica 24/7.
 - **WhatsApp não é feito para bots**: usar número principal pode gerar banimento. Prefira um número dedicado.
+- **Mensagens antigas são ignoradas**: ao reconectar, o bot descarta tudo que foi enviado antes da conexão atual (tolerância de 60s). Comando digitado antes de uma queda não é executado depois, o que evita responder em massa e reduz o risco de banimento.
+- **Número bloqueado (403)**: o bot não fica reconectando em loop; ele para, mostra o aviso no painel e a sessão precisa ser trocada por outro número.
+- **`/revelar`** funciona respondendo à mídia de visualização única ou enviando a mídia com `/revelar` na legenda. A mídia recebida fica em memória por 30 minutos, então revelar funciona mesmo que a citação venha sem o conteúdo.
 - A primeira conexão depois de um deploy é mais lenta porque a API de arquivos pode estar hibernando; o cliente tem timeout e retry.
 - Se você fizer logout pelo painel, a sessão salva é apagada — será preciso parear de novo.

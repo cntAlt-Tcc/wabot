@@ -4,7 +4,8 @@ import { readSettings, updateSettings } from './settings.js';
 import { createGroupDocument } from './utils/document.js';
 import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
 import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
-import { countMessage, countCommand } from './runtime.js';
+import { countMessage, countCommand, runtime } from './runtime.js';
+import { rememberViewOnceMessage } from './utils/media.js';
 import logger from './logger.js';
 import { extractText, isIgnorableContent, contextInfo } from './utils/message.js';
 import { getAfk, clearAfk } from './utils/afk.js';
@@ -13,6 +14,10 @@ import { getGroupImage } from './utils/group-images.js';
 import { isInstanceOwner } from './utils/instance.js';
 
 const GROUP_CACHE_TTL_MS = 60_000;
+// Mensagens que chegam junto com uma reconexão podem ser antigas. Executar um
+// comando de horas atrás parece spam para o WhatsApp e ajuda a derrubar o
+// número, então só o que foi enviado perto da conexão atual é processado.
+const MESSAGE_GRACE_MS = 60_000;
 const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
 
 const groupCache = new Map();
@@ -149,6 +154,22 @@ const learnedLids = new Set();
  * O mesmo evento pode chegar por dois sockets (reconexão) ou por 'notify' e
  * 'append'. Sem isso, um comando digitado uma vez é executado várias.
  */
+function messageTimestampMs(message) {
+  const raw = message?.messageTimestamp;
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') return raw * 1000;
+  if (typeof raw === 'bigint') return Number(raw) * 1000;
+  if (typeof raw.toNumber === 'function') return raw.toNumber() * 1000;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value * 1000 : null;
+}
+
+function isStaleMessage(message) {
+  const sentAt = messageTimestampMs(message);
+  if (!sentAt || !runtime.connectedAt) return false;
+  return sentAt < runtime.connectedAt - MESSAGE_GRACE_MS;
+}
+
 function alreadyHandled(message) {
   const id = message?.key?.id;
   if (!id) return false;
@@ -183,6 +204,7 @@ async function handleMessage(sock, message) {
 
   const jid = key.remoteJid;
   if (isJidGroupBroadcast(jid)) return;
+  if (isStaleMessage(message)) return;
 
   if (isIgnorableContent(message)) return;
 
@@ -272,6 +294,10 @@ export function attachHandlers(sock, { logger }) {
     if (event.type !== 'notify' && event.type !== 'append') return;
     for (const message of event.messages) {
       if (alreadyHandled(message)) continue;
+      if (isStaleMessage(message)) continue;
+      // Mídia de visualização única não tem texto e seria descartada adiante,
+      // mas precisa ficar em memória para o comando revelar.
+      rememberViewOnceMessage(message);
       try {
         await handleMessage(sock, message);
       } catch (error) {
