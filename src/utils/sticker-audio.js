@@ -114,7 +114,8 @@ export function pickMedia(message) {
   return null;
 }
 
-export async function downloadMedia({ type, media }) {
+export async function downloadMedia({ type, media }, { onProgress } = {}) {
+  const total = Number(media?.fileLength || 0);
   const stream = await downloadContentFromMessage(media, type);
   const chunks = [];
   let size = 0;
@@ -124,6 +125,7 @@ export async function downloadMedia({ type, media }) {
       throw new Error(`a mídia deve ter no máximo ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB`);
     }
     chunks.push(chunk);
+    onProgress?.(size, total);
   }
   if (!size) throw new Error('não foi possível baixar a mídia');
   return Buffer.concat(chunks);
