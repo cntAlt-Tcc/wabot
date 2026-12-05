@@ -27,6 +27,6 @@ export default {
       ...(theme ? [`📌 Tema: ${theme}`] : []),
       '',
       `🏆 Vencedor: ${target.text}`
-    ].join('\n'), { mentions: [target.jid] });
+    ].join('\n'), { mentions: target.jids });
   }
 };

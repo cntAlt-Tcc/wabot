@@ -3,7 +3,7 @@ import { dispatchCommand } from './dispatch.js';
 import { readSettings, updateSettings } from './settings.js';
 import { createGroupDocument } from './utils/document.js';
 import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
-import { mentionJid } from './utils/mentions.js';
+import { mentionOf } from './utils/mentions.js';
 import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
 import { deletedPlan, hasBlockedLink } from './utils/moderation.js';
 import { countMessage, countCommand, noteRecentMessage, runtime } from './runtime.js';
@@ -292,9 +292,10 @@ async function handleRevoke(sock, message, originalId) {
   const original = recentMessages.get(originalId);
   if (!original || Date.now() - original.at > RECENT_TTL_MS) return;
 
-  const plan = deletedPlan(original);
-  const mentions = [original.mention || original.jidSender].filter(Boolean);
-  await sock.sendMessage(jid, { text: plan.text, mentions }).catch(() => {});
+  const metadata = await getGroupMetadata(sock, jid);
+  const target = mentionOf(metadata, original.jidSender);
+  const plan = deletedPlan({ ...original, mentionNumber: target.number });
+  await sock.sendMessage(jid, { text: plan.text, mentions: target.jids }).catch(() => {});
   if (plan.forward) {
     await sock.sendMessage(jid, { forward: plan.forward }).catch(() => {});
   }
@@ -396,15 +397,14 @@ async function handleParticipants(sock, update) {
   const image = await getGroupImage(jid, type) || await getImage(type);
 
   for (const participant of participants) {
-    const jidParticipant = mentionJid(participant) || participant.id || participant;
-    const number = jidNumber(jidParticipant);
+    const target = mentionOf(metadata, participant.id || participant);
     const text = template
-      .replaceAll('{numero}', number)
+      .replaceAll('{numero}', target.number)
       .replaceAll('{grupo}', groupName)
-      .replaceAll('{nome}', number);
+      .replaceAll('{nome}', target.number);
     const content = image
-      ? { image: image.buffer, mimetype: image.mimeType, caption: text, mentions: [jidParticipant] }
-      : { text, mentions: [jidParticipant] };
+      ? { image: image.buffer, mimetype: image.mimeType, caption: text, mentions: target.jids }
+      : { text, mentions: target.jids };
     await sock.sendMessage(jid, content);
   }
 }

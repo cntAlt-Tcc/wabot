@@ -26,6 +26,6 @@ export default {
       return;
     }
     await socket.groupParticipantsUpdate(jid, [target.jid], 'remove');
-    await reply(`🚪 @${target.mentionNumber} foi removido do grupo.`, { mentions: [target.mention] });
+    await reply(`🚪 @${target.mentionNumber} foi removido do grupo.`, { mentions: target.mentions });
   }
 };

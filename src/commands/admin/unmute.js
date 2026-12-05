@@ -13,6 +13,6 @@ export default {
       return;
     }
     await groupDoc.update(doc => { delete doc.muted[target.number]; });
-    await reply(`🔊 @${target.mentionNumber} pode falar novamente.`, { mentions: [target.mention] });
+    await reply(`🔊 @${target.mentionNumber} pode falar novamente.`, { mentions: target.mentions });
   }
 };

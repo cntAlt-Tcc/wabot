@@ -360,18 +360,23 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - `safeReact()` engole falha de reação (mensagem apagada, chat restrito): enfeite
   nunca derruba comando. `context.react` vem do `buildContext` em `handler.js`.
 
-## Menções em grupo com LID (o `@46734310932510` na tela)
+## Menções em grupo com LID (o `@numero` cru na tela)
 
-- No Baileys v7 o participante vem como `id: '...@lid'` e o telefone em
-  `phoneNumber`. Mandar o LID em `mentionedJid` faz o WhatsApp mostrar o número
-  interno sem destaque.
-- `src/utils/mentions.js`: `mentionJid()` prefere o telefone (cai no LID quando
-  não existe), `findGroupParticipant()` acha pelos dois lados e `mentionOf()`
-  devolve `{ jid, number, text: '@numero' }`.
-- `resolveTarget()` passou a devolver `mention`/`mentionNumber`: `jid` continua
-  sendo o identificador cru (o que vai em `groupParticipantsUpdate`) e `mention`
-  é o que aparece no texto. `resolveSender()` expõe o mesmo par para o autor da
-  mensagem.
+- O destaque depende do **formato que o grupo usa** (`groupMetadata.addressingMode`):
+  grupo `lid` só destaca o LID, grupo `pn` só destaca o telefone. Usar o formato
+  errado faz o WhatsApp imprimir o número cru — foi o que aconteceu duas vezes
+  (`@46734310932510` num grupo PN e `@554792549356` num grupo LID).
+- `src/utils/mentions.js`: `mentionJidsFor(metadata, x)` põe na frente o JID do
+  formato do grupo e mantém o outro como reserva; `mentionOf()` devolve
+  `{ jid, jids, number, text }`; `mentionJid()` (sem metadata) prefere o telefone;
+  `findGroupParticipant()` acha pelo LID ou pelo telefone. JID sem `@` ganha
+  `@s.whatsapp.net`, porque `mentionedJid` exige o JID completo.
+- `resolveTarget()` devolve `mention`/`mentionNumber`/`mentions`: `jid` continua
+  sendo o identificador cru (o que vai em `groupParticipantsUpdate`) e `mentions`
+  leva os dois lados para o WhatsApp achar. `resolveSender()` expõe o mesmo par
+  para o autor da mensagem.
+- Boas-vindas/saída e o aviso de mensagem apagada também consultam a metadata do
+  grupo para escolher o formato.
 - Comandos corrigidos: `sorteio`, `tagall`, `hidetag`, `warns`, `warn`, `unwarn`,
   `ban`, `promote`, `demote`, `mute`, `unmute`, `perfil`, as boas-vindas/saída e o
   aviso de mensagem apagada (antidelete).

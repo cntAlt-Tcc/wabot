@@ -21,7 +21,7 @@ export default {
       else if (doc.warnings) delete doc.warnings[target.number];
     });
     await reply(`✅ Advertência removida de @${target.mentionNumber}. Total restante: *${count}*.`, {
-      mentions: [target.mention]
+      mentions: target.mentions
     });
   }
 };

@@ -17,6 +17,6 @@ export default {
       return;
     }
     await socket.groupParticipantsUpdate(jid, [target.jid], 'promote');
-    await reply(`⭐ @${target.mentionNumber} agora é administrador.`, { mentions: [target.mention] });
+    await reply(`⭐ @${target.mentionNumber} agora é administrador.`, { mentions: target.mentions });
   }
 };
