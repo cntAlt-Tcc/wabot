@@ -1,6 +1,6 @@
 import { getRoomResult } from '../../utils/cupula.js';
-import { findRoom, updateRoom } from '../../rooms.js';
-import { applyCupulaKey, canUseRooms } from '../../utils/salas-helpers.js';
+import { updateRoom } from '../../rooms.js';
+import { applyCupulaKey, canUseRooms, findRoomWithFallback } from '../../utils/salas-helpers.js';
 import { logResultado, resultado, roomIdFromText } from '../../utils/salas-messages.js';
 import { sendLog } from '../../utils/salas-log.js';
 import { quotedText } from '../../utils/message.js';
@@ -22,9 +22,9 @@ export default {
       return;
     }
 
-    const room = await findRoom(identifier);
+    const room = await findRoomWithFallback(identifier);
     if (!room) {
-      await reply(`❌ Sala *${identifier}* não encontrada.`);
+      await reply(`❌ Sala *${identifier}* não está registrada neste bot.`);
       return;
     }
     if (!canUseRooms(room, { jid, isAdmin, isOwner })) {

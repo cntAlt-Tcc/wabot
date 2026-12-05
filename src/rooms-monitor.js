@@ -1,8 +1,8 @@
 import { getSocket } from './connection.js';
 import { getRoomPlayers, getRoomResult, getRoomState } from './utils/cupula.js';
-import { listOpenRooms, updateRoom } from './rooms.js';
+import { listOpenRooms, roomStateOf, updateRoom } from './rooms.js';
 import { logJogador, logResultado, novoJogador, resultado } from './utils/salas-messages.js';
-import { resultIsReady } from './utils/salas-result.js';
+import { normalizeResult, resultIsReady } from './utils/salas-result.js';
 import { sendLog } from './utils/salas-log.js';
 import logger from './logger.js';
 
@@ -38,6 +38,16 @@ export function trackRoom(room) {
 
 export function untrackRoom(roomId) {
   tracked.delete(String(roomId));
+}
+
+/** Sala viva em memória: serve quando a leitura do storage falha. */
+export function getTrackedRoom(identifier) {
+  const id = String(identifier || '').trim();
+  if (!id) return null;
+  for (const entry of tracked.values()) {
+    if (String(entry.room.roomId) === id || String(entry.room.sessionId) === id) return entry.room;
+  }
+  return null;
 }
 
 export function trackedRooms() {
@@ -109,7 +119,11 @@ async function pollRoom(entry) {
       }
     }
 
-    if (entry.ticks % STATE_EVERY_TICKS === 0) await syncState(entry);
+    if (entry.ticks % STATE_EVERY_TICKS === 0) {
+      await syncState(entry);
+      // API que não avisa "closed" mas libera o placar: fecha pelo resultado.
+      await checkFinishedResult(entry);
+    }
   } catch (error) {
     if (error.status === 404) {
       untrackRoom(room.roomId);
@@ -123,7 +137,7 @@ async function pollRoom(entry) {
 async function syncState(entry) {
   const room = entry.room;
   const state = await getRoomState(room.sessionId).catch(() => null);
-  const nextState = state?.status || state?.state;
+  const nextState = roomStateOf(state);
   if (!nextState || nextState === room.state) return;
 
   // Na largada a API passa a preencher time e slot: guarda os valores novos.
@@ -151,7 +165,17 @@ async function syncState(entry) {
  * Fecha a sala com o resultado no grupo de origem. A API pode levar de 30 a 90s
  * para liberar, então tenta de novo em vez de desistir na primeira consulta.
  */
-async function captureResult(room) {
+/** Encerra pelo placar quando a API nunca marca a sala como fechada. */
+async function checkFinishedResult(entry) {
+  const room = entry.room;
+  if (room.state !== 'started' || room.loggedEvents?.result) return;
+  const result = await getRoomResult(room.sessionId).catch(() => null);
+  if (!normalizeResult(result).finished) return;
+  untrackRoom(room.roomId);
+  await finishRoom(room, result);
+}
+
+export async function captureResult(room) {
   if (room.loggedEvents?.result) return;
 
   for (let attempt = 1; attempt <= RESULT_TRIES; attempt += 1) {
@@ -197,4 +221,4 @@ async function notifyPlayer(room, player, total) {
   await sendLog(logJogador({ room, player, total }));
 }
 
-export default { trackRoom, untrackRoom, startRoomMonitor, normalizePlayers, trackedRooms };
+export default { trackRoom, untrackRoom, getTrackedRoom, startRoomMonitor, captureResult, normalizePlayers, trackedRooms };

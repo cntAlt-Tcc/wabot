@@ -161,3 +161,23 @@ test('lê o ID da sala tanto do cartão SALA CRIADA quanto do NOVO JOGADOR', () 
   assert.equal(roomIdFromText('├ Jogadores: 2/8'), null);
   assert.equal(roomIdFromText(''), null);
 });
+
+test('mensagem marcada com o cartão entrega o ID para o .go', async () => {
+  const { quotedText } = await import('../src/utils/message.js');
+  const card = [
+    '╭─「 NOVO JOGADOR 」',
+    '│',
+    "├ Nick: DeadInsidе'",
+    '├ UID: 2333486016',
+    '├ Time: Aguardando',
+    '├ Slot: 1',
+    '├ Sala: 383742141',
+    '├ Jogadores: 2/8'
+  ].join('\n');
+  const message = {
+    message: { extendedTextMessage: { text: '.go', contextInfo: { quotedMessage: { conversation: card } } } }
+  };
+  assert.equal(roomIdFromText(quotedText(message)), '383742141');
+  // o UID não pode ser confundido com o ID da sala
+  assert.equal(roomIdFromText("├ UID: 2333486016"), null);
+});
