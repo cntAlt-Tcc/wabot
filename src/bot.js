@@ -4,6 +4,9 @@ import { flushAllDocuments } from './utils/document.js';
 import { getStatus } from './runtime.js';
 import { claimInstance, releaseInstance, onOwnershipLost } from './utils/instance.js';
 import { getRegistry } from './commands.js';
+import { startRoomMonitor } from './rooms-monitor.js';
+import { readSettings } from './settings.js';
+import { setCupulaKey } from './utils/cupula.js';
 import logger from './logger.js';
 
 let startupPromise;
@@ -79,8 +82,20 @@ async function boot() {
   }
 
   await commands;
+
+  // A chave da Cupula vive nas configurações: carregar aqui deixa o monitor de
+  // salas pronto antes da primeira consulta de jogadores.
+  try {
+    const settings = await readSettings();
+    setCupulaKey(settings.cupulaApiKey);
+  } catch (error) {
+    logger.warn(`Não foi possível carregar a API Key da Cupula: ${error.message}`);
+  }
+
   // BOT_SKIP_CONNECT permite subir o painel sem WhatsApp (testes e diagnóstico).
   if (process.env.BOT_SKIP_CONNECT !== '1') await startConnection();
+
+  startRoomMonitor().catch(error => logger.warn(`Monitor de salas: ${error.message}`));
 
   try {
     await writeFile('runtime.json', JSON.stringify({
