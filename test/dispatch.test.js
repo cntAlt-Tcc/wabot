@@ -119,3 +119,72 @@ test('erro no handler vira resposta amigável', async () => {
   assert.ok(result.error);
   assert.match(ctx.replies[0], /falhou de propósito/);
 });
+
+function reactingContext() {
+  const reactions = [];
+  const ctx = context({ react: async emoji => { reactions.push(emoji); } });
+  return { ctx, reactions };
+}
+
+test('comando que dá certo reage ⏱️ e depois ✅', async () => {
+  const { ctx, reactions } = reactingContext();
+  await dispatchCommand({
+    text: '/menu',
+    registry: registryWith([entry('menu', 'member')]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '✅']);
+});
+
+test('comando que quebra troca a reação por ⚠️', async () => {
+  const { ctx, reactions } = reactingContext();
+  await dispatchCommand({
+    text: '/quebra',
+    registry: registryWith([entry('quebra', 'member', async () => { throw new Error('deu ruim'); })]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '⚠️']);
+});
+
+test('comando sem permissão também reage ⚠️', async () => {
+  const { ctx, reactions } = reactingContext();
+  await dispatchCommand({
+    text: '/restart',
+    registry: registryWith([entry('restart', 'owner')]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '⚠️']);
+});
+
+test('mensagem que não é comando não reage', async () => {
+  const { ctx, reactions } = reactingContext();
+  const result = await dispatchCommand({
+    text: 'bom dia',
+    registry: registryWith([entry('menu', 'member')]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.equal(result, null);
+  assert.deepEqual(reactions, []);
+});
+
+test('falha ao reagir não impede o comando de rodar', async () => {
+  let executed = false;
+  const ctx = context({ react: async () => { throw new Error('sem reação'); } });
+  const result = await dispatchCommand({
+    text: '/ping',
+    registry: registryWith([entry('ping', 'member', async () => { executed = true; })]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.equal(executed, true);
+  assert.equal(result.allowed, true);
+});
