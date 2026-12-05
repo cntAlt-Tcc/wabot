@@ -25,7 +25,7 @@ const config = {
   },
   cupula: {
     baseUrl: trimTrailingSlash(process.env.CONFIG_CUPULA_URL || 'https://cupula.online'),
-    autoStartMin: Math.min(30, Math.max(1, Number(process.env.CONFIG_CUPULA_AUTOSTART || 30)))
+    autoStartMin: Math.min(30, Math.max(1, Number(process.env.CONFIG_CUPULA_AUTOSTART || 5)))
   },
   defaults: {
     botName: process.env.CONFIG_BOT_NAME?.trim() || 'WaBot',

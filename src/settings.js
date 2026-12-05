@@ -42,7 +42,10 @@ async function readSettings() {
     botEnabled: stored.botEnabled !== false,
     cupulaApiKey: String(stored.cupulaApiKey || ''),
     cupulaLogGroup: String(stored.cupulaLogGroup || ''),
-    cupulaAutoStartMin: clampAutoStart(stored.cupulaAutoStartMin),
+    // O padrão antigo era 30 min; quem nunca mexeu passa a usar 5 min.
+    cupulaAutoStartMin: stored.cupulaAutoStartMigrated
+      ? clampAutoStart(stored.cupulaAutoStartMin)
+      : clampAutoStart(config.cupula.autoStartMin),
     createdAt: stored.createdAt
   };
 }
@@ -60,7 +63,10 @@ async function updateSettings(mutator) {
       botEnabled: current.botEnabled !== false,
       cupulaApiKey: String(current.cupulaApiKey || ''),
       cupulaLogGroup: String(current.cupulaLogGroup || ''),
-      cupulaAutoStartMin: clampAutoStart(current.cupulaAutoStartMin),
+      cupulaAutoStartMin: clampAutoStart(
+        current.cupulaAutoStartMigrated ? current.cupulaAutoStartMin : config.cupula.autoStartMin
+      ),
+      cupulaAutoStartMigrated: true,
       createdAt: current.createdAt || new Date().toISOString()
     };
     const output = mutator(merged) || merged;
@@ -76,6 +82,7 @@ async function updateSettings(mutator) {
       cupulaApiKey: String(output.cupulaApiKey || ''),
       cupulaLogGroup: String(output.cupulaLogGroup || ''),
       cupulaAutoStartMin: clampAutoStart(output.cupulaAutoStartMin),
+      cupulaAutoStartMigrated: true,
       createdAt: output.createdAt,
       updatedAt: new Date().toISOString()
     });

@@ -30,6 +30,7 @@ export default {
         modo: parsed.mode,
         senha: parsed.password,
         autoStartMin: settings.cupulaAutoStartMin,
+        name: `By ${settings.botName || 'WaBot'} Team`,
         idempotencyKey
       });
     } catch (error) {

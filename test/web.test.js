@@ -103,7 +103,10 @@ test('/api/status devolve status, configurações e armazenamento', async () => 
   assert.equal(body.settings.botName, 'WaBot');
   assert.equal(body.settings.ownerName, 'Dono');
   assert.ok(body.settings.ownerNumbers.includes('5511999999999'));
-  assert.deepEqual(body.images, { menu: false, welcome: false, leave: false });
+  assert.deepEqual(body.images, {
+    menu: false, menumemb: false, menuadm: false, menudono: false, menusalas: false,
+    welcome: false, leave: false
+  });
   assert.equal(body.storage.root, '/wabot');
 });
 

@@ -172,6 +172,42 @@ export function panelPage({ botName = 'WaBot' } = {}) {
           </div>
         </div>
         <div class="image-setting">
+          <label for="image-menumemb-file">Imagem do menu de membros</label>
+          <input id="image-menumemb-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-menumemb-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-menumemb-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-menumemb-clear">Remover</button>
+          </div>
+        </div>
+        <div class="image-setting">
+          <label for="image-menuadm-file">Imagem do menu de admin</label>
+          <input id="image-menuadm-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-menuadm-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-menuadm-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-menuadm-clear">Remover</button>
+          </div>
+        </div>
+        <div class="image-setting">
+          <label for="image-menudono-file">Imagem do menu do dono</label>
+          <input id="image-menudono-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-menudono-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-menudono-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-menudono-clear">Remover</button>
+          </div>
+        </div>
+        <div class="image-setting">
+          <label for="image-menusalas-file">Imagem do menu de salas</label>
+          <input id="image-menusalas-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-menusalas-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-menusalas-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-menusalas-clear">Remover</button>
+          </div>
+        </div>
+        <div class="image-setting">
           <label for="image-welcome-file">Imagem de boas-vindas</label>
           <input id="image-welcome-file" type="file" accept="image/jpeg,image/png,image/webp" />
           <span id="image-welcome-status" class="muted">Verificando...</span>
@@ -191,7 +227,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
         </div>
       </div>
       <p id="images-feedback" class="feedback"></p>
-      <p class="hint">Limite: 2 MB por imagem. Também é possível responder a uma imagem no WhatsApp com <code>/imagem menu</code>, <code>/imagem boasvindas</code> ou <code>/imagem saida</code>.</p>
+      <p class="hint">Limite: 2 MB por imagem. Cada menu tem a sua imagem. Pelo WhatsApp: <code>.fotomenu menu</code>, <code>.fotomenu membros</code>, <code>.fotomenu admin</code>, <code>.fotomenu dono</code>, <code>.fotomenu salas</code> marcando a imagem.</p>
     </section>
 
     <section class="card storage">

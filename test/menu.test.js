@@ -25,7 +25,7 @@ test('menu principal usa o cabeçalho e a caixa com os três submenus', () => {
   });
 
   assert.match(texto, /^╭━─━─────────────━─━╮\n/);
-  assert.match(texto, /┃ +\*_WaBot \/ By Vitor_\*\n/);
+  assert.match(texto, /┃ +\*_WaBot_\*\n/);
   assert.match(texto, /┃ +_21:54 \/ Ana \/ Ping: ~40ms_\n/);
   assert.match(texto, /╭━─━─────────────━─━╮\n┃\.menudono \| \.menumemb \| \.menuadm\n╰━─━─────────────━─━╯$/);
 });

@@ -4,6 +4,7 @@ import { readSettings, updateSettings } from './settings.js';
 import { createGroupDocument } from './utils/document.js';
 import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
 import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
+import { deletedPlan, hasBlockedLink } from './utils/moderation.js';
 import { countMessage, countCommand, runtime } from './runtime.js';
 import { rememberViewOnceMessage } from './utils/media.js';
 import logger from './logger.js';
@@ -19,9 +20,21 @@ const GROUP_CACHE_TTL_MS = 60_000;
 // comando de horas atrás parece spam para o WhatsApp e ajuda a derrubar o
 // número, então só o que foi enviado perto da conexão atual é processado.
 const MESSAGE_GRACE_MS = 60_000;
-const LINK_PATTERN = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)/i;
 
 const FLOOD_WARN_INTERVAL_MS = 30_000;
+const NOT_ADMIN_WARN_INTERVAL_MS = 10 * 60_000;
+const notAdminWarned = new Map();
+
+/** Sem admin o bot não consegue apagar nada; avisa para o grupo não achar que a regra está quebrada. */
+function warnNotAdmin(sock, jid) {
+  const last = notAdminWarned.get(jid) || 0;
+  if (Date.now() - last < NOT_ADMIN_WARN_INTERVAL_MS) return null;
+  notAdminWarned.set(jid, Date.now());
+  if (notAdminWarned.size > 200) notAdminWarned.delete(notAdminWarned.keys().next().value);
+  return sock.sendMessage(jid, {
+    text: '⚠️ Preciso ser *administrador* do grupo para apagar mensagens (anti-link / anti-flood).'
+  }).catch(() => {});
+}
 const RECENT_TTL_MS = 10 * 60_000;
 const floodWindow = new Map();
 const floodWarnings = new Map();
@@ -55,7 +68,7 @@ function invalidateGroupMetadata(jid) {
   groupCache.delete(jid);
 }
 
-async function enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, doc }) {
+async function enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, botAdmin, doc }) {
   if (isAdmin || isOwner) return false;
   const settings = await doc.read();
 
@@ -64,7 +77,11 @@ async function enforceGroupRules({ sock, message, jid, text, identities, metadat
     return true;
   }
 
-  if (settings.antilink && text && LINK_PATTERN.test(text)) {
+  if (settings.antilink && hasBlockedLink(text)) {
+    if (!botAdmin) {
+      await warnNotAdmin(sock, jid);
+      return false;
+    }
     await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
     await sock.sendMessage(jid, {
       text: `🔗 @${identities.number} links não são permitidos neste grupo.`,
@@ -74,6 +91,10 @@ async function enforceGroupRules({ sock, message, jid, text, identities, metadat
   }
 
   if (settings.antiflood && registerFloodMessage(jid, identities.number, settings)) {
+    if (!botAdmin) {
+      await warnNotAdmin(sock, jid);
+      return false;
+    }
     await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
     const last = floodWarnings.get(`${jid}|${identities.number}`) || 0;
     if (Date.now() - last > FLOOD_WARN_INTERVAL_MS) {
@@ -87,6 +108,10 @@ async function enforceGroupRules({ sock, message, jid, text, identities, metadat
   }
 
   if (settings.onlyAdmins) {
+    if (!botAdmin) {
+      await warnNotAdmin(sock, jid);
+      return false;
+    }
     await sock.sendMessage(jid, { delete: message.key }).catch(() => {});
     return true;
   }
@@ -229,12 +254,14 @@ function learnOwnerLids(identities, settings) {
 
 function rememberMessage(message, identities, text) {
   const id = message?.key?.id;
-  if (!id || !text) return;
+  if (!id) return;
   recentMessages.set(id, {
     jid: message.key.remoteJid,
     number: identities.number,
     jidSender: identities.jid,
-    text,
+    text: text || '',
+    key: message.key,
+    message: message.message,
     at: Date.now()
   });
   if (recentMessages.size > 300) recentMessages.delete(recentMessages.keys().next().value);
@@ -258,15 +285,12 @@ async function handleRevoke(sock, message, originalId) {
   const original = recentMessages.get(originalId);
   if (!original || Date.now() - original.at > RECENT_TTL_MS) return;
 
-  await sock.sendMessage(jid, {
-    text: [
-      '🚫 *MENSAGEM APAGADA*',
-      `👤 Autor: @${original.number}`,
-      '',
-      original.text
-    ].join('\n'),
-    mentions: [original.jidSender].filter(Boolean)
-  }).catch(() => {});
+  const plan = deletedPlan(original);
+  const mentions = [original.jidSender].filter(Boolean);
+  await sock.sendMessage(jid, { text: plan.text, mentions }).catch(() => {});
+  if (plan.forward) {
+    await sock.sendMessage(jid, { forward: plan.forward }).catch(() => {});
+  }
 }
 
 async function handleMessage(sock, message) {
@@ -301,13 +325,16 @@ async function handleMessage(sock, message) {
 
   if (isGroup) {
     const doc = groupDocument(jid);
-    const blocked = await enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, doc });
+    const botAdmin = isBotAdmin(metadata, sock.user?.id, sock.user?.lid);
+    const blocked = await enforceGroupRules({ sock, message, jid, text, identities, metadata, isAdmin, isOwner, botAdmin, doc });
     if (blocked) return;
     if (await handleAutoReply({ sock, message, jid, text, doc, prefix: settings.prefix })) return;
   }
 
   // Mídia sem texto também precisa passar pelas regras (mute/somente admins),
   // mas não é comando.
+  rememberMessage(message, identities, text);
+
   if (!text) return;
 
   await handleAfk({ sock, message, jid, isGroup, identities, text, settings });
@@ -317,8 +344,6 @@ async function handleMessage(sock, message) {
     sock, message, jid, isGroup, identities, metadata, settings, registry,
     text, pushName: message.pushName, isAdmin, isOwner
   });
-
-  rememberMessage(message, identities, text);
 
   const result = await dispatchCommand({ text, registry, context, logger });
   if (result) {
