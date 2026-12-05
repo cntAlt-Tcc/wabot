@@ -339,3 +339,14 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
   Mensagens seguidas do mesmo autor não repetem o nome (`wa-row cont`).
 - Buffer é volátil de propósito: o Render não tem disco, e a API de storage não é
   usada para isso (só settings/imagens/sessão).
+
+## Reação automática nos comandos
+
+- `dispatchCommand` (`src/dispatch.js`) reage à mensagem do comando: **⏱️** antes
+  de executar, **✅** quando o handler termina e **⚠️** quando ele lança erro ou
+  quando falta permissão. Vale para todos os comandos, porque o dispatch é o único
+  caminho de execução.
+- O WhatsApp mantém uma reação por pessoa/mensagem, então o ⏱️ é trocado pelo
+  ✅/⚠️ sem precisar remover.
+- `safeReact()` engole falha de reação (mensagem apagada, chat restrito): enfeite
+  nunca derruba comando. `context.react` vem do `buildContext` em `handler.js`.

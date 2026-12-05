@@ -31,9 +31,22 @@ export function checkPermission(entry, context) {
   return { allowed: true };
 }
 
+/** Reação é enfeite: se o WhatsApp recusar, o comando continua normalmente. */
+async function safeReact(context, emoji) {
+  try {
+    await context.react?.(emoji);
+  } catch {
+    // sem reação
+  }
+}
+
 /**
  * Executa o comando cujo alias foi digitado. Devolve `null` quando a mensagem
  * não é um comando, para o chamador seguir com os outros middlewares.
+ *
+ * Cada comando reage à mensagem: ⏱️ ao começar, ✅ quando termina e ⚠️ quando
+ * falha (ou quando falta permissão). O WhatsApp troca a reação anterior, então
+ * o usuário vê o relógio virar check.
  */
 export async function dispatchCommand({ text, registry, context, logger }) {
   const parsed = parseCommand(text, context.prefix);
@@ -42,9 +55,12 @@ export async function dispatchCommand({ text, registry, context, logger }) {
   const entry = registry.byAlias.get(parsed.alias);
   if (!entry) return null;
 
+  await safeReact(context, '⏱️');
+
   const permission = checkPermission(entry, context);
   if (!permission.allowed) {
     await context.reply(`⚠️ ${permission.reason}`);
+    await safeReact(context, '⚠️');
     return { command: entry.name, allowed: false };
   }
 
@@ -56,10 +72,12 @@ export async function dispatchCommand({ text, registry, context, logger }) {
       commandAlias: parsed.alias,
       commandName: entry.name
     });
+    await safeReact(context, '✅');
     return { command: entry.name, allowed: true };
   } catch (error) {
     logger.error(`Falha no comando ${entry.name}: ${error.message}`);
     await context.reply(`❌ Erro ao executar *${entry.name}*: ${error.message}`);
+    await safeReact(context, '⚠️');
     return { command: entry.name, allowed: true, error };
   }
 }
