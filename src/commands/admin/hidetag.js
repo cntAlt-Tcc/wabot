@@ -1,4 +1,4 @@
-import { mentionJid } from '../../utils/mentions.js';
+import { mentionJidsFor } from '../../utils/mentions.js';
 
 export default {
   name: 'hidetag',
@@ -14,7 +14,7 @@ export default {
     }
 
     await reply(fullArgs.trim() || '📢 Atenção, pessoal!', {
-      mentions: participants.map(participant => mentionJid(participant))
+      mentions: participants.map(participant => mentionJidsFor(groupMetadata, participant.id || participant)[0]).filter(Boolean)
     });
   }
 };

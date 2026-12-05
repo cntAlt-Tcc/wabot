@@ -17,6 +17,6 @@ export default {
       return;
     }
     await socket.groupParticipantsUpdate(jid, [target.jid], 'demote');
-    await reply(`⬇️ @${target.mentionNumber} não é mais administrador.`, { mentions: [target.mention] });
+    await reply(`⬇️ @${target.mentionNumber} não é mais administrador.`, { mentions: target.mentions });
   }
 };

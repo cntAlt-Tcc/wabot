@@ -13,6 +13,6 @@ export default {
       return;
     }
     await groupDoc.update(doc => { doc.muted[target.number] = true; });
-    await reply(`🔇 @${target.mentionNumber} foi silenciado.`, { mentions: [target.mention] });
+    await reply(`🔇 @${target.mentionNumber} foi silenciado.`, { mentions: target.mentions });
   }
 };

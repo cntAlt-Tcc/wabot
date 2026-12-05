@@ -18,10 +18,8 @@ export default {
     const doc = await groupDoc.read();
     const value = doc.warnings?.[key];
     const count = typeof value === 'number' ? value : value?.count || 0;
-    const mention = target.mention || target.jid;
+    const mentions = target.mentions || [target.mention || target.jid].filter(Boolean);
     const number = target.mentionNumber || key;
-    await reply(`⚠️ @${number} tem *${count}* advertência(s) neste grupo.`, {
-      mentions: mention ? [mention] : []
-    });
+    await reply(`⚠️ @${number} tem *${count}* advertência(s) neste grupo.`, { mentions });
   }
 };

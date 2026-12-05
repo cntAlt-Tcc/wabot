@@ -21,7 +21,7 @@ export default {
       doc.warnings[target.number] = { count, updatedAt: new Date().toISOString() };
     });
     await reply(`⚠️ @${target.mentionNumber} recebeu uma advertência. Total neste grupo: *${count}*.`, {
-      mentions: [target.mention]
+      mentions: target.mentions
     });
   }
 };

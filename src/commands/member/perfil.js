@@ -28,6 +28,6 @@ export default {
     ];
     if ((settings.ownerNumbers || []).includes(target.mentionNumber || target.number)) lines.push('👑 Dono do bot');
 
-    await reply(lines.join('\n'), { mentions: [target.mention || target.jid] });
+    await reply(lines.join('\n'), { mentions: target.mentions || [target.mention || target.jid].filter(Boolean) });
   }
 };
