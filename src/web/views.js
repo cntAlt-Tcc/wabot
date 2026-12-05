@@ -244,7 +244,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
     </section>
   </main>
 
-  <script src="/static/panel.js?v=7"></script>
+  <script src="/static/panel.js?v=8"></script>
 </body>
 </html>`;
 }
