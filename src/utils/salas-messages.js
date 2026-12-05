@@ -1,4 +1,5 @@
 import { modeName, stateLabel } from '../rooms.js';
+import { PLAYER_KEYS, normalizeResult, pick } from './salas-result.js';
 
 const TOP = '╭━─━─────────────━─━╮';
 const BOTTOM = '╰━─━─────────────━─━╯';
@@ -17,18 +18,30 @@ export function card(title, lines, footer) {
 }
 
 export function playerName(player) {
-  return player?.nickname || player?.nick || player?.name || 'Jogador';
+  const name = player?.nickname || player?.nick || player?.name;
+  if (name) return name;
+  const uid = player?.uid || player?.player_uid || player?.id;
+  return uid ? `UID ${uid}` : 'Jogador sem nome';
 }
 
-export function playerLine(player) {
-  const rows = [
+/**
+ * Time/slot só existem depois que a partida começa; antes disso a API manda 0,
+ * que aparecia como "Time: 0" no cartão.
+ */
+function slotLabel(value, room) {
+  if (value === undefined || value === null) return '—';
+  if (Number(value) === 0 && room?.state !== 'started') return 'Aguardando';
+  return String(value);
+}
+
+export function playerLine(player, room) {
+  return [
     `Nick: ${playerName(player)}`,
     `UID: ${player?.uid || '—'}`,
-    `Time: ${player?.team ?? '—'}`,
+    `Time: ${slotLabel(pick(player, PLAYER_KEYS.team), room)}`,
+    `Slot: ${slotLabel(pick(player, PLAYER_KEYS.slot), room)}`,
     `Plataforma: ${player?.platform || 'Não identificado'}`
   ];
-  if (player?.slot !== undefined && player?.slot !== null) rows.splice(3, 0, `Slot: ${player.slot}`);
-  return rows;
 }
 
 export function loadoutLines(player) {
@@ -55,7 +68,7 @@ export function novoJogador({ player, room, total, maxPlayers = 8 }) {
     box('v$ync / Sala Atualizada'),
     '',
     card('NOVO JOGADOR', [
-      ...playerLine(player),
+      ...playerLine(player, room),
       '',
       ...loadoutLines(player),
       '',
@@ -79,7 +92,8 @@ export function listaJogadores({ room, players = [], maxPlayers = 8 }) {
   const blocks = players.map((player, index) => [
     `${index + 1}. ${playerName(player)}`,
     `  ├ UID: ${player?.uid || '—'}`,
-    `  ├ Time: ${player?.team ?? '—'}`,
+    `  ├ Time: ${slotLabel(pick(player, PLAYER_KEYS.team), room)}`,
+    `  ├ Slot: ${slotLabel(pick(player, PLAYER_KEYS.slot), room)}`,
     `  └ Plataforma: ${player?.platform || 'Não identificado'}`
   ].join('\n'));
 
@@ -119,40 +133,60 @@ export function saldo({ account }) {
   ], 'Consulta concluída.');
 }
 
+function treeLines(entries) {
+  return entries.map((entry, index) => `  ${index === entries.length - 1 ? '└' : '├'} ${entry}`);
+}
+
+/** Só mostra a estatística que a API mandou: 0 inventado confunde mais que ajuda. */
+function playerStats(player) {
+  return [
+    player.kills === null ? null : `Kills: ${player.kills}`,
+    player.damage === null ? null : `Dano: ${player.damage}`,
+    player.headshots === null ? null : `Headshots: ${player.headshots}`,
+    player.wins === null ? null : `Vitórias: ${player.wins}`,
+    player.matches === null ? null : `Partidas: ${player.matches}`
+  ].filter(Boolean);
+}
+
 export function resultado({ room, result }) {
-  const winners = result?.winners || [];
-  const winnerTeam = result?.winner_team ?? result?.winnerTeam ?? winners[0]?.team;
-  const mvp = result?.mvp;
-  const players = result?.players || [];
+  const data = normalizeResult(result);
+  const winnerNames = data.winners.map(playerName).filter(Boolean).join(', ') || 'Não informado';
+  const mvp = data.mvp;
 
-  const winnerNames = (Array.isArray(winners) ? winners : [winners])
-    .filter(Boolean)
-    .map(winner => (typeof winner === 'string' ? winner : playerName(winner)))
-    .join(', ') || 'Não identificado';
+  const mvpLines = [
+    `Jogador: ${mvp ? playerName(mvp) : 'Não informado'}`,
+    `Kills: ${mvp?.kills ?? 0}`
+  ];
+  if (mvp?.derived) mvpLines.push('(maior placar da sala)');
 
-  const statBlocks = players.map((player, index) => [
+  const statBlocks = data.players.map((player, index) => [
     `${index + 1}. ${playerName(player)}`,
-    `  ├ Kills: ${player?.kills ?? 0}`,
-    `  ├ Dano: ${player?.damage ?? 0}`,
-    `  ├ Headshots: ${player?.headshots ?? 0}`,
-    `  ├ Vitórias: ${player?.wins ?? 0}`,
-    `  └ Partidas: ${player?.matches ?? 0}`
+    ...treeLines(playerStats(player))
   ].join('\n'));
 
   return [
     box('RESULTADO DA PARTIDA'),
     '',
-    card('VENCEDOR', [`Time vencedor: ${winnerTeam ?? 'Não identificado'}`, `Jogadores: ${winnerNames}`]),
-    '',
-    card('MVP DA PARTIDA', [
-      `Jogador: ${mvp ? playerName(mvp) : 'Não identificado'}`,
-      `Kills: ${mvp?.kills ?? 0}`
+    card('VENCEDOR', [
+      `Time vencedor: ${data.winnerTeam ?? 'Não informado'}`,
+      `Jogadores: ${winnerNames}`
     ]),
+    '',
+    card('MVP DA PARTIDA', mvpLines),
     '',
     card('ESTATÍSTICAS', statBlocks.length
       ? statBlocks.flatMap(block => block.split('\n').map((line, i) => (i === 0 ? `├ ${line}` : `│ ${line}`)))
       : ['Nenhuma estatística retornada.'], 'Resultado finalizado.')
   ].join('\n');
+}
+
+/**
+ * ID da sala dentro do texto de uma mensagem do v$ync: vale tanto o cartão
+ * "SALA CRIADA" (`ID: 383674069`) quanto o "NOVO JOGADOR" (`Sala: 383674069`).
+ */
+export function roomIdFromText(text) {
+  const match = String(text || '').match(/(?:^|\s)(?:ID|Sala)\s*[:：]\s*(\d{4,})/i);
+  return match ? match[1] : null;
 }
 
 /** Comando em negrito+itálico, igual ao padrão dos outros menus. */
@@ -294,16 +328,14 @@ export function logEncerramento({ room, user, groupName }) {
 }
 
 export function logResultado({ room, result, groupName }) {
-  const players = result?.players || [];
-  const mvp = result?.mvp;
-  const blocks = players.map(player => [
+  const data = normalizeResult(result);
+  const mvp = data.mvp;
+  const blocks = data.players.map(player => [
     playerName(player),
     `  ├ UID: ${player?.uid || '—'}`,
-    `  ├ Time: ${player?.team ?? '—'}`,
-    `  ├ Kills: ${player?.kills ?? 0}`,
-    `  ├ Dano: ${player?.damage ?? 0}`,
-    `  ├ Headshots: ${player?.headshots ?? 0}`,
-    `  └ MVP: ${playerName(player) === playerName(mvp) ? 'Sim' : 'Não'}`
+    `  ├ Time: ${slotLabel(player?.team, { ...room, state: 'started' })}`,
+    ...playerStats(player).map(stat => `  ├ ${stat}`),
+    `  └ MVP: ${mvp && playerName(player) === playerName(mvp) ? 'Sim' : 'Não'}`
   ].join('\n'));
 
   return [
@@ -314,7 +346,7 @@ export function logResultado({ room, result, groupName }) {
       `Modo: ${modeName(room.mode)}`,
       `Grupo de origem: ${groupName || room.groupJid || '—'}`,
       '',
-      `Vencedor: Time ${result?.winner_team ?? result?.winnerTeam ?? '—'}`,
+      `Vencedor: Time ${data.winnerTeam ?? '—'}`,
       `MVP: ${mvp ? playerName(mvp) : '—'}`,
       `Kills do MVP: ${mvp?.kills ?? 0}`
     ]),
@@ -337,6 +369,7 @@ export default {
   salaEncerrada,
   saldo,
   resultado,
+  roomIdFromText,
   modoSemArgumento,
   menuSalas,
   logCriacao,

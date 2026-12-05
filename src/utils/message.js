@@ -23,6 +23,12 @@ function extractText(message) {
     || '';
 }
 
+/** Texto da mensagem marcada (vazio quando não há citação). */
+function quotedText(message) {
+  const quoted = contextInfo(message)?.quotedMessage;
+  return quoted ? extractText({ message: quoted }) : '';
+}
+
 function contextInfo(message) {
   const content = unwrap(message);
   return content.extendedTextMessage?.contextInfo
@@ -62,5 +68,5 @@ function outgoingText(content) {
   return content.text || content.caption || '';
 }
 
-export { unwrap, extractText, contextInfo, isIgnorableContent, contentKind, outgoingText };
-export default { unwrap, extractText, contextInfo, isIgnorableContent, contentKind, outgoingText };
+export { unwrap, extractText, contextInfo, quotedText, isIgnorableContent, contentKind, outgoingText };
+export default { unwrap, extractText, contextInfo, quotedText, isIgnorableContent, contentKind, outgoingText };
