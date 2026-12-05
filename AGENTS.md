@@ -182,11 +182,14 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
   e `welcomeText`/`leaveText` do documento do grupo). `.welcome` continua.
 - **`setdono [nome]`**: muda `settings.ownerName` (o "By ..." do menu). Antes
   `setdono` era apelido de `addowner`; o alias foi movido.
-- **`figucomaudio`** (`audiosticker`, `figurinhasom`, `stickercomaudio`, `somaudio`,
-  `sa`): responde a um **áudio** e envia a figurinha com som. O Baileys não tem
-  esses campos, então `patchEncoders()` acrescenta `audioMessage` (tag 210) ao
-  `StickerMessage` e `audioStickerMessage` (1074) ao `Message` e o envio usa
-  `socket.relayMessage`. O patch é idempotente (Symbol) e coberto por teste.
+- **`figu`** (`fig`, `s`, `sticker`, `figurinha`, `roubar`): figurinha única que se
+  adapta à mídia — foto vira estática, vídeo vira animada, vídeo **com** áudio vira
+  figurinha com som, áudio avulso usa a figurinha fixa com som. `figu-semsom`
+  (`figusemsom`, `figsemsom`) força a versão silenciosa de um vídeo com som. O
+  Baileys não tem os campos de figurinha com som, então `patchProto()` acrescenta
+  `audioMessage` (tag 210) ao `StickerMessage` e `audioStickerMessage` (1074) ao
+  `Message` e o envio usa `socket.relayMessage`. O patch é idempotente e coberto
+  por teste.
 - **Categorias do menu** agora curtas e em caixa de título: `Gerenciamento / Membros`,
   `Moderação / Punições`, `Entrada e saída / Imagens` etc.
 - **`revelar`**: além do cache em memória, `utils/view-once-store.js` guarda o
@@ -225,14 +228,18 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - `ffapikey` só funciona no privado do dono e valida a chave em `/api/account` antes de substituir a antiga.
 - Mensagens: `src/utils/salas-messages.js` (caixas `v$ync`); logs: `src/utils/salas-log.js` (falha de log nunca derruba a operação).
 
-## figucomaudio (vídeo + áudio)
+## figu (foto, vídeo e áudio)
 
-- A mídia é procurada **na própria mensagem** (vídeo com o comando na legenda, nota
-  de vídeo, vídeo enviado como documento, áudio) e também na mensagem marcada.
-  Antes só a marcada funcionava: quem mandava o vídeo com `.figuaudio` na legenda
-  recebia "marque um vídeo".
-- Alias: `figucomaudio`, `figuaudio`, `figcomaudio`, `figcomsom`, `figurinhaaudio`,
-  `audiosticker`, `figurinhasom`, `stickercomaudio`, `somaudio`, `sa`, `sts`.
+- Um comando só: `stickerPlan({ kind, forceSilent, hasAudio })` decide entre
+  `static` (foto), `video-silent`, `video-sound`, `audio` e `forward` (figurinha
+  marcada). `hasAudioStream()` do `utils/video-sticker.js` pergunta ao ffmpeg se o
+  vídeo tem faixa de áudio, então vídeo mudo não sai como "com som".
+- A mídia é procurada **na própria mensagem** (foto/vídeo com o comando na legenda,
+  nota de vídeo, vídeo enviado como documento, áudio) e também na marcada.
+- Alias: `figu`, `fig`, `s`, `sticker`, `figurinha`, `roubar`. Sem som:
+  `figu-semsom`, `figusemsom`, `figu_semsom`, `figsemsom`, `figusem`.
+- O código de envio (proto cru, upload, fallback separado) fica em
+  `src/utils/sticker-audio.js`; os comandos só chamam `runSticker()`.
 - `src/utils/video-sticker.js` resolve o ffmpeg em `FFMPEG_PATH` → `ffmpeg-static` →
   `PATH` → `/usr/bin` → `/usr/local/bin` e expõe `ffmpegInfo()` (usado no
   diagnóstico do painel). Se o binário não existir, o erro diz isso em vez de

@@ -5,16 +5,18 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
-import { mediaDuration, toOpusOgg, toStickerWebp } from '../src/utils/video-sticker.js';
+import { hasAudioStream, mediaDuration, toOpusOgg, toStickerWebp } from '../src/utils/video-sticker.js';
 
-async function makeVideo() {
+async function makeVideo({ withAudio = true } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wabot-test-'));
   const file = path.join(dir, 'in.mp4');
+  const audioArgs = withAudio ? ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2'] : [];
+  const codecArgs = withAudio ? ['-c:a', 'aac', '-shortest'] : ['-an'];
   await new Promise((resolve, reject) => {
     execFile(ffmpegPath, [
       '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=12:duration=2',
-      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
-      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file
+      ...audioArgs,
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', ...codecArgs, file
     ], error => (error ? reject(error) : resolve()));
   });
   return { dir, buffer: await readFile(file) };
@@ -49,5 +51,21 @@ test('mede a duração do vídeo com o próprio ffmpeg', async () => {
     assert.equal(await mediaDuration(buffer), 2);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('detecta se o vídeo tem faixa de áudio', async () => {
+  const comSom = await makeVideo({ withAudio: true });
+  try {
+    assert.equal(await hasAudioStream(comSom.buffer), true);
+  } finally {
+    await rm(comSom.dir, { recursive: true, force: true });
+  }
+
+  const mudo = await makeVideo({ withAudio: false });
+  try {
+    assert.equal(await hasAudioStream(mudo.buffer), false);
+  } finally {
+    await rm(mudo.dir, { recursive: true, force: true });
   }
 });

@@ -44,7 +44,7 @@ test('comandos essenciais existem', () => {
     'menu', 'ping', 'id', 'antilink', 'ban', 'welcome', 'setprefix', 'logout',
     'stats', 'fotomenu', 'hidetag', 'link', 'setgroupname', 'setgroupdesc',
     'poll', 'groupmode', 'warn', 'unwarn', 'warns', 'autoreply',
-    'sticker', 'toimage', 'smeme', 'flipsticker', 'qr', 'setgrouppic', 'resetlink', 'add', 'autoread',
+    'figu', 'figu-semsom', 'toimage', 'smeme', 'flipsticker', 'qr', 'setgrouppic', 'resetlink', 'add', 'autoread',
     'block', 'unblock', 'groups', 'welcomeimage', 'leaveimage',
     'removewelcomeimage', 'removeleaveimage'
   ]) {
