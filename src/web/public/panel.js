@@ -69,6 +69,10 @@
     $('s-commands').textContent = String(status.counters.commandsRun);
     $('s-reconnects').textContent = String(status.counters.reconnects);
     $('s-auth').textContent = status.auth.registered ? 'sim' : 'não';
+    const saved = status.auth;
+    $('s-auth-saved').textContent = saved.savedAt
+      ? `${saved.savedRegistered ? 'sim' : 'não'}${saved.savedNumber ? ` (${saved.savedNumber})` : ''}`
+      : '-';
     $('s-keepalive').textContent = status.keepAlive.lastPingAt ? ago(status.keepAlive.lastPingAt) : 'nunca';
 
     const qrWrap = $('qr-wrap');

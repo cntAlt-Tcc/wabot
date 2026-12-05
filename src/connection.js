@@ -101,7 +101,14 @@ async function getAuth() {
   }
   if (!authReady) {
     authReady = auth.getState().then(state => {
-      logger.info('Estado de autenticação carregado da API apifile');
+      const numero = state.creds?.me?.id?.split(':')[0]?.split('@')[0] || null;
+      logger.info(
+        `Estado de autenticação carregado da API apifile (registrado=${Boolean(state.creds?.registered)}` +
+        `${numero ? `, número=${numero}` : ''})`
+      );
+      if (!state.creds?.registered) {
+        logger.warn('Nenhuma sessão registrada no armazenamento: este boot vai pedir QR Code.');
+      }
       return state;
     }).catch(error => {
       // Sem isso uma falha no boot (host frio) envenenaria todas as tentativas.
@@ -189,8 +196,25 @@ function handleConnectionUpdate(sock, update) {
     logger.success(`Conectado ao WhatsApp como ${sock.user?.name || sock.user?.id || 'desconhecido'}`);
     // As credenciais acabaram de mudar (pareamento/conexão): grava já, sem
     // depender do debounce, para um restart não perder a sessão.
-    auth?.flushNow?.().catch(() => {});
     auth?.stats?.().then(setAuth).catch(() => {});
+    auth?.flushNow?.()
+      .then(() => auth?.verify?.())
+      .then(result => {
+        if (!result) return;
+        setAuth({
+          savedRegistered: result.registered,
+          savedNumber: result.me ? result.me.split(':')[0].split('@')[0] : null,
+          savedBytes: result.bytes,
+          savedAt: Date.now(),
+          savedError: result.error || null
+        });
+        if (result.registered) {
+          logger.info(`Sessão gravada na API (${result.bytes} bytes, número=${result.me || '?'})`);
+        } else {
+          logger.warn(`A API não guardou uma sessão registrada${result.error ? `: ${result.error}` : ''}. O próximo boot vai pedir QR.`);
+        }
+      })
+      .catch(error => logger.warn(`Não consegui conferir a sessão gravada: ${error.message}`));
   }
 
   if (connection === 'close') {
@@ -223,11 +247,26 @@ function handleConnectionUpdate(sock, update) {
         : statusCode === DisconnectReason.loggedOut
           ? 'Sessão encerrada no WhatsApp. Gere um novo código no painel.'
           : 'Sessão inválida. Conecte o número novamente pelo painel.';
-      sessionInvalidated = true;
       socket = null;
       started = false;
       handlersAttachedFor = null;
       reconnectAttempts = 0;
+      // Outra instância pode estar conectada com estas mesmas credenciais: quem
+      // apaga o arquivo compartilhado aqui faz o próximo deploy pedir QR Code.
+      if (!isInstanceOwner()) {
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        authReady = null;
+        setConnection('closed', new Error('Outra instância do bot assumiu a conexão.'));
+        logger.warn(
+          `Conexão encerrada (código ${statusCode}) em uma instância sem a trava: ` +
+          'não vou apagar a sessão que a outra instância está usando.'
+        );
+        return;
+      }
+      sessionInvalidated = true;
       // O código exibido no painel não vale mais: o socket que o emitiu morreu.
       setPairing(null, null);
       if (reconnectTimer) {
@@ -271,6 +310,11 @@ function handleConnectionUpdate(sock, update) {
     reconnectAttempts += 1;
     countReconnect();
     const conflict = CONFLICT_CODES.has(statusCode);
+    if (conflict && !isInstanceOwner()) {
+      setConnection('closed', new Error('Outra instância está conectada com esta sessão.'));
+      logger.warn('Conexão substituída por outra instância: esta vai parar de tentar reconectar.');
+      return;
+    }
     const base = conflict ? CONFLICT_RECONNECT_MS : MIN_RECONNECT_MS;
     const delay = Math.min(base * 2 ** (reconnectAttempts - 1), MAX_RECONNECT_MS);
     const codigo = statusCode ? `, código ${statusCode}` : '';

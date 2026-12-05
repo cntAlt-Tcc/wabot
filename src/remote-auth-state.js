@@ -58,7 +58,10 @@ export function createRemoteAuthState({
 
   async function flush() {
     if (flushing) return flushing;
-    flushing = (async () => {
+    // O `finally` precisa estar FORA do corpo: com nada sujo o corpo termina
+    // antes da atribuição e zerava `flushing` cedo, deixando a promise resolvida
+    // presa ali — depois disso todo flush virava no-op e nada mais era gravado.
+    const run = (async () => {
       try {
         if (credsDirty) {
           credsDirty = false;
@@ -80,6 +83,9 @@ export function createRemoteAuthState({
           }
         }
         retryDelay = flushDelayMs;
+        // Uma chave marcada suja durante as requisições desta rodada não pode
+        // ficar esperando o próximo saveCreds para ir para a API.
+        if (credsDirty || dirty.size) schedule(flushDelayMs);
       } catch (error) {
         // Mantém o documento sujo e repete com backoff: uma queda do host não
         // pode descartar silenciosamente uma chave de sessão.
@@ -87,10 +93,11 @@ export function createRemoteAuthState({
         retryDelay = Math.min(Math.max(retryDelay * 2, flushDelayMs), MAX_RETRY_DELAY_MS);
         schedule(retryDelay);
         throw error;
-      } finally {
-        flushing = undefined;
       }
     })();
+    flushing = run.finally(() => {
+      flushing = undefined;
+    });
     return flushing.catch(() => {});
   }
 
@@ -145,14 +152,39 @@ export function createRemoteAuthState({
     },
     async saveCreds() {
       credsDirty = true;
-      schedule();
+      // Credenciais sem espera: um SIGKILL no meio do debounce custa a sessão
+      // inteira (o deploy do Render não avisa antes de matar o processo).
+      schedule(0);
     },
     async flushNow() {
       if (flushTimer) {
         clearTimeout(flushTimer);
         flushTimer = undefined;
       }
-      return flush();
+      // Uma gravação já em curso não inclui o que ficou sujo depois que ela
+      // começou: repete até não sobrar nada (limite evita laço infinito).
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await flush();
+        if (!credsDirty && !dirty.size) break;
+      }
+    },
+    /** Confere na API o que realmente ficou gravado (o disco do Render engana). */
+    async verify() {
+      try {
+        const raw = await read(credsPath);
+        if (!raw) return { ok: false, registered: false, me: null, bytes: 0, error: 'creds.json não encontrado' };
+        const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+        const parsed = typeof raw === 'string' ? JSON.parse(raw, BufferJSON.reviver) : raw;
+        return {
+          ok: true,
+          registered: Boolean(parsed?.registered),
+          me: parsed?.me?.id || null,
+          bytes: text.length,
+          error: null
+        };
+      } catch (error) {
+        return { ok: false, registered: false, me: null, bytes: 0, error: error.message };
+      }
     },
     async clear() {
       if (flushTimer) {

@@ -27,7 +27,13 @@ const runtime = {
     keysLoaded: 0,
     dirty: 0,
     hasCreds: false,
-    registered: false
+    registered: false,
+    // O que a API realmente guardou depois do último pareamento.
+    savedRegistered: false,
+    savedNumber: null,
+    savedBytes: 0,
+    savedAt: 0,
+    savedError: null
   }
 };
 

@@ -269,3 +269,19 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - Nome da sala enviado à API: `By <botName> Team`.
 - Menus usam comando em `*_negrito itálico_*`.
 
+## Sessão do WhatsApp (não pedir QR a cada deploy)
+
+- `createRemoteAuthState.flush()` **nunca** pode ter o `finally` dentro do corpo
+  assíncrono: com nada sujo o corpo termina antes da atribuição e `flushing` fica
+  preso numa promise já resolvida — todo flush seguinte vira no-op e nada mais é
+  gravado. O `finally` fica na promise externa (`run.finally(...)`).
+- `saveCreds()` agenda com atraso 0 (SIGKILL do Render não espera o debounce);
+  chaves continuam agrupadas em 700 ms.
+- `flushNow()` repete até `credsDirty`/`dirty` zerarem (gravação em curso não
+  inclui o que ficou sujo depois que começou).
+- `auth.verify()` relê `auth/creds.json` da API e o painel mostra "Sessão na API";
+  o log `Sessão gravada na API (...)` confirma que a sessão sobrevive ao restart.
+- Só a instância com a trava (`isInstanceOwner()`) pode apagar a sessão
+  compartilhada em 401/403; instância sem a trava apenas encerra a conexão.
+- 440 (conexão substituída) sem a trava: para de reconectar em vez de brigar.
+

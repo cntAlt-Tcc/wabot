@@ -100,6 +100,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
         <div class="stat-row"><span>Comandos</span><strong id="s-commands">-</strong></div>
         <div class="stat-row"><span>Reconexões</span><strong id="s-reconnects">-</strong></div>
         <div class="stat-row"><span>Sessão salva</span><strong id="s-auth">-</strong></div>
+        <div class="stat-row"><span>Sessão na API</span><strong id="s-auth-saved">-</strong></div>
         <div class="stat-row"><span>Último ping</span><strong id="s-keepalive">-</strong></div>
       </article>
 
@@ -244,7 +245,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
     </section>
   </main>
 
-  <script src="/static/panel.js?v=8"></script>
+  <script src="/static/panel.js?v=9"></script>
 </body>
 </html>`;
 }
