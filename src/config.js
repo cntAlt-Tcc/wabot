@@ -23,6 +23,10 @@ const config = {
     root: trimTrailingSlash(process.env.CONFIG_STORAGE_ROOT || '/wabot'),
     timeoutMs: Number(process.env.CONFIG_STORAGE_TIMEOUT_MS || 15000)
   },
+  cupula: {
+    baseUrl: trimTrailingSlash(process.env.CONFIG_CUPULA_URL || 'https://cupula.online'),
+    autoStartMin: Math.min(30, Math.max(1, Number(process.env.CONFIG_CUPULA_AUTOSTART || 30)))
+  },
   defaults: {
     botName: process.env.CONFIG_BOT_NAME?.trim() || 'WaBot',
     ownerName: process.env.CONFIG_OWNER_NAME?.trim() || 'Dono',

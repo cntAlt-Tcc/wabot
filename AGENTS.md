@@ -214,3 +214,19 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - `instance.writeLock` repete a gravação uma vez, e `claimInstance` confirma a
   posse 2s depois de escrever (evita duas conexões quando a instância antiga
   só estava lenta).
+
+## Sistema de salas (v$ync / Cupula API)
+
+- Cliente: `src/utils/cupula.js` (`X-API-Key`, `Idempotency-Key`, timeouts, erros 400/401/402/403/404/409/429/502/503 com `Retry-After`). `startRoom` usa 100s de timeout.
+- Chave, grupo de logs e `autoStartMin` vivem em `settings.js` (`cupulaApiKey`, `cupulaLogGroup`, `cupulaAutoStartMin`, 1..30). Não há `.env` novo; a chave é gravada na API de armazenamento, então sobrevive a deploy.
+- Persistência: `src/rooms.js` (`salas.json`) guarda `roomId`, `sessionId`, senha, modo, criador, grupo, estado, jogadores e `loggedEvents`. `sessionId` nunca aparece em mensagem pública.
+- Monitor: `src/rooms-monitor.js` consulta `/players` a cada 5s por sala, compara UIDs, avisa o grupo de origem e o grupo de logs; loadout `pending` espera até 3 consultas. Estado é checado a cada ~30s; ao fechar, busca e registra o resultado uma vez.
+- Comandos: `menusalas`, `sala`, `go`, `statussala`, `jogadores`, `kick`, `resultado`, `encerrar` (categoria `Salas` do admin) e `saldosalas`, `ffapikey`, `setlogsalas` (categoria `Salas` do dono).
+- `ffapikey` só funciona no privado do dono e valida a chave em `/api/account` antes de substituir a antiga.
+- Mensagens: `src/utils/salas-messages.js` (caixas `v$ync`); logs: `src/utils/salas-log.js` (falha de log nunca derruba a operação).
+
+## figucomaudio (vídeo + áudio)
+
+- Marca um vídeo → `src/utils/video-sticker.js` (ffmpeg-static) gera webp animado (≤6s, 320px, ≤900KB) e extrai o áudio em m4a.
+- Sobe as duas mídias com `prepareWAMessageMedia` e envia `stickerMessage` com `audioMessage` embutido (patch do encoder, tag 210).
+- Sem ffmpeg/upload, cai para nota de vídeo (`ptv`) com o áudio original.

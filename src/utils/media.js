@@ -25,7 +25,7 @@ const viewOnceCache = new Map();
 const MAX_IMAGE_PIXELS = 12_000_000;
 const IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp']);
 
-export async function downloadMediaFromMessage(message, types = ['image']) {
+export async function downloadMediaFromMessage(message, types = ['image'], { maxBytes = MAX_MEDIA_INPUT_BYTES } = {}) {
   if (containsViewOnce(message) || containsViewOnce(contextInfo(message).quotedMessage)) {
     throw new Error('Mídia de visualização única não pode ser copiada. Peça ao remetente que envie uma cópia normal.');
   }
@@ -42,8 +42,8 @@ export async function downloadMediaFromMessage(message, types = ['image']) {
     let size = 0;
     for await (const chunk of stream) {
       size += chunk.length;
-      if (size > MAX_MEDIA_INPUT_BYTES) {
-        throw new Error('A mídia deve ter no máximo 5 MB.');
+      if (size > maxBytes) {
+        throw new Error(`A mídia deve ter no máximo ${Math.round(maxBytes / (1024 * 1024))} MB.`);
       }
       chunks.push(chunk);
     }

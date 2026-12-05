@@ -6,10 +6,10 @@ const MENU_COMMANDS = new Set(['menu', 'menumemb', 'menuadm', 'menudono']);
 const CATEGORY_ORDER = {
   member: ['Básico', 'Mídia', 'Utilidades', 'Estatísticas'],
   admin: [
-    'Gerenciamento', 'Moderação', 'Controle', 'Respostas',
+    'Gerenciamento', 'Salas', 'Moderação', 'Controle', 'Respostas',
     'Configuração', 'Entrada e saída', 'Informações', 'Foto do grupo'
   ],
-  owner: ['Personalização', 'WhatsApp', 'Donos', 'Imagens', 'Sistema']
+  owner: ['Personalização', 'WhatsApp', 'Donos', 'Salas', 'Imagens', 'Sistema']
 };
 
 const CATEGORY_EMOJI = {
@@ -28,6 +28,7 @@ const CATEGORY_EMOJI = {
   'Personalização': '🩸',
   'WhatsApp': '💬',
   'Donos': '👑',
+  'Salas': '🎮',
   'Imagens': '🖼️',
   'Sistema': '🛠️',
   'Outros': '📦'
@@ -49,6 +50,7 @@ const CATEGORY_SUBTITLE = {
   'Personalização': 'Sync',
   'WhatsApp': 'Config',
   'Donos': 'Dono',
+  'Salas': 'Cúpula',
   'Imagens': 'Menu',
   'Sistema': 'Bot',
   'Outros': 'Extras'
@@ -119,6 +121,17 @@ const COMMAND_CATEGORIES = {
   setdono: 'Donos',
   addowner: 'Donos',
   delowner: 'Donos',
+  menusalas: 'Salas',
+  sala: 'Salas',
+  go: 'Salas',
+  statussala: 'Salas',
+  jogadores: 'Salas',
+  kick: 'Salas',
+  resultado: 'Salas',
+  encerrar: 'Salas',
+  saldosalas: 'Salas',
+  ffapikey: 'Salas',
+  setlogsalas: 'Salas',
   fotomenu: 'Imagens',
   stats: 'Sistema',
   logs: 'Sistema',
@@ -127,6 +140,7 @@ const COMMAND_CATEGORIES = {
 };
 
 const CATEGORY_ITEM_ORDER = {
+  'Salas': ['menusalas', 'sala', 'go', 'statussala', 'jogadores', 'kick', 'resultado', 'encerrar', 'saldosalas', 'ffapikey', 'setlogsalas'],
   'Moderação': ['warn', 'unwarn', 'delete', 'antiflood'],
   'Entrada e saída': [
     'bvon', 'bvoff', 'bvtexto', 'wcfoto', 'saidaon', 'saidaoff', 'saidatexto', 'fotosaiu', 'rmfotobv', 'rmfotosaiu'

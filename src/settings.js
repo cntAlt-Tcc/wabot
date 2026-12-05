@@ -14,6 +14,12 @@ const document = createDocument('config.json', () => ({
   createdAt: new Date().toISOString()
 }));
 
+function clampAutoStart(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return config.cupula.autoStartMin;
+  return Math.min(30, Math.max(1, Math.round(number)));
+}
+
 function normalizeNumber(value) {
   return onlyDigits(value);
 }
@@ -34,6 +40,9 @@ async function readSettings() {
     selfMode: Boolean(stored.selfMode),
     readMessages: Boolean(stored.readMessages),
     botEnabled: stored.botEnabled !== false,
+    cupulaApiKey: String(stored.cupulaApiKey || ''),
+    cupulaLogGroup: String(stored.cupulaLogGroup || ''),
+    cupulaAutoStartMin: clampAutoStart(stored.cupulaAutoStartMin),
     createdAt: stored.createdAt
   };
 }
@@ -49,6 +58,9 @@ async function updateSettings(mutator) {
       selfMode: Boolean(current.selfMode),
       readMessages: Boolean(current.readMessages),
       botEnabled: current.botEnabled !== false,
+      cupulaApiKey: String(current.cupulaApiKey || ''),
+      cupulaLogGroup: String(current.cupulaLogGroup || ''),
+      cupulaAutoStartMin: clampAutoStart(current.cupulaAutoStartMin),
       createdAt: current.createdAt || new Date().toISOString()
     };
     const output = mutator(merged) || merged;
@@ -61,6 +73,9 @@ async function updateSettings(mutator) {
       selfMode: Boolean(output.selfMode),
       readMessages: Boolean(output.readMessages),
       botEnabled: output.botEnabled !== false,
+      cupulaApiKey: String(output.cupulaApiKey || ''),
+      cupulaLogGroup: String(output.cupulaLogGroup || ''),
+      cupulaAutoStartMin: clampAutoStart(output.cupulaAutoStartMin),
       createdAt: output.createdAt,
       updatedAt: new Date().toISOString()
     });
