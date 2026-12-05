@@ -64,74 +64,188 @@ export function loginPage({ error = '', publicUrl = '' } = {}) {
 }
 
 export function panelPage({ botName = 'WaBot' } = {}) {
+  const imageKinds = [
+    ['menu', 'Menu'],
+    ['menumemb', 'Menu de membros'],
+    ['menuadm', 'Menu de admin'],
+    ['menudono', 'Menu do dono'],
+    ['menusalas', 'Menu de salas'],
+    ['welcome', 'Boas-vindas'],
+    ['leave', 'Saída']
+  ];
+
+  const imageFields = imageKinds.map(([kind, label]) => `
+        <div class="image-setting">
+          <label for="image-${kind}-file">${escapeHtml(label)}</label>
+          <input id="image-${kind}-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="image-${kind}-status" class="muted">Verificando...</span>
+          <div class="actions">
+            <button type="button" id="image-${kind}-upload">Enviar</button>
+            <button type="button" class="ghost" id="image-${kind}-clear">Remover</button>
+          </div>
+        </div>`).join('');
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#e8e8ea" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=7" />
+  <link rel="stylesheet" href="/static/panel.css?v=8" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-icon">🤖</span>
-      <div>
-        <strong id="bot-name">${escapeHtml(botName)}</strong>
-        <small>painel de controle</small>
-      </div>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand-row">
+      <div class="brand" id="bot-name">${escapeHtml(botName)}</div>
+      <button class="side-toggle" id="sideToggle" aria-label="Recolher menu" title="Recolher menu">‹</button>
     </div>
-    <div class="topbar-right">
+    <nav class="nav" aria-label="Menu principal">
+      <button class="active" data-target="overview"><span class="ico">⌂</span>Visão geral</button>
+      <button data-target="conexao"><span class="ico">⌁</span>Conexão</button>
+      <button data-target="donos"><span class="ico">♙</span>Donos</button>
+      <button data-target="grupos"><span class="ico">▥</span>Grupos</button>
+      <button data-target="config"><span class="ico">⚙</span>Configurações</button>
+      <button data-target="imagens"><span class="ico">▣</span>Imagens</button>
+      <button data-target="ferramentas"><span class="ico">✦</span>Ferramentas</button>
+      <button data-target="logs"><span class="ico">≡</span>Logs</button>
+    </nav>
+    <div class="promo">
+      <strong>Status do bot</strong>
+      <p><span id="promo-connection">offline</span> · <span id="promo-number">sem número</span></p>
+      <button id="promo-refresh" type="button">Atualizar</button>
+    </div>
+    <nav class="nav bottom">
+      <button id="help-button"><span class="ico">◉</span>Ajuda</button>
+      <form method="post" action="/painel/logout"><button type="submit"><span class="ico">⇥</span>Sair</button></form>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="mobile-hamburger" id="mobileHamburger" aria-label="Abrir menu" aria-expanded="false">☰</button>
+      <h1 class="page-title">Painel</h1>
+      <label class="search"><span>⌕</span><input id="search" placeholder="Buscar grupo ou dono..." aria-label="Pesquisar" /></label>
+      <button class="round" id="refresh" aria-label="Atualizar dados" title="Atualizar dados">⟳</button>
+      <div class="avatar" id="avatar" title="${escapeHtml(botName)}">🤖</div>
+    </header>
+
+    <div class="filters">
       <span id="conn-badge" class="badge badge-offline">offline</span>
-      <form method="post" action="/painel/logout"><button class="ghost" type="submit">Sair</button></form>
+      <span class="pill" id="filters-uptime">online há <b id="kpi-uptime">-</b></span>
+      <span class="pill" id="filters-groups">grupos <b id="kpi-groups">-</b></span>
+      <span class="date" id="filters-updated">—</span>
     </div>
-  </header>
 
-  <main>
-    <section class="grid">
-      <article class="card stat">
-        <h2>Status</h2>
-        <div class="stat-row"><span>Conexão</span><strong id="s-connection">-</strong></div>
-        <div class="stat-row"><span>Número</span><strong id="s-number">-</strong></div>
-        <div class="stat-row"><span>Nome</span><strong id="s-name">-</strong></div>
-        <div class="stat-row"><span>Online há</span><strong id="s-uptime">-</strong></div>
-        <div class="stat-row"><span>Memória</span><strong id="s-memory">-</strong></div>
-        <div class="stat-row"><span>Mensagens</span><strong id="s-messages">-</strong></div>
-        <div class="stat-row"><span>Comandos</span><strong id="s-commands">-</strong></div>
-        <div class="stat-row"><span>Reconexões</span><strong id="s-reconnects">-</strong></div>
-        <div class="stat-row"><span>Sessão salva</span><strong id="s-auth">-</strong></div>
-        <div class="stat-row"><span>Sessão na API</span><strong id="s-auth-saved">-</strong></div>
-        <div class="stat-row"><span>Último ping</span><strong id="s-keepalive">-</strong></div>
+    <section class="stats" id="overview">
+      <article class="stat dark">
+        <div class="stat-label">Conexão</div>
+        <div class="stat-value" id="s-connection">-</div>
+        <div class="change"><b id="s-name">-</b> &nbsp;·&nbsp; <span id="s-number">-</span></div>
       </article>
-
-      <article class="card connect">
-        <h2>Conectar número</h2>
-        <p class="muted" id="connect-hint">Escaneie o QR Code com o WhatsApp ou use o código de pareamento.</p>
-        <div id="qr-wrap" class="qr-wrap hidden">
-          <img id="qr-image" alt="QR Code do WhatsApp" />
-          <small id="qr-updated"></small>
-        </div>
-
-        <div class="pairing">
-          <label for="pair-number">Número (DDI + DDD + número)</label>
-          <div class="row">
-            <input id="pair-number" type="tel" placeholder="5511999999999" inputmode="numeric" />
-            <button id="pair-btn" type="button">Gerar código</button>
-          </div>
-          <div id="pair-code" class="pair-code hidden"></div>
-        </div>
-
-        <div class="actions">
-          <button id="qr-btn" class="ghost" type="button">Gerar novo QR</button>
-          <button id="disconnect-btn" class="danger" type="button">Desconectar</button>
-        </div>
-        <p id="connect-feedback" class="feedback"></p>
+      <article class="stat">
+        <div class="stat-label">Mensagens</div>
+        <div class="stat-value" id="kpi-messages">0</div>
+        <div class="change" id="s-messages">-</div>
+      </article>
+      <article class="stat">
+        <div class="stat-label">Comandos</div>
+        <div class="stat-value" id="kpi-commands">0</div>
+        <div class="change">executados nesta instância</div>
+      </article>
+      <article class="stat">
+        <div class="stat-label">Reconexões</div>
+        <div class="stat-value" id="s-reconnects">0</div>
+        <div class="change">desde o último deploy</div>
       </article>
     </section>
 
-    <section class="grid">
-      <article class="card">
-        <h2>Configurações</h2>
+    <section class="middle">
+      <article class="panel">
+        <div class="panel-head"><h2>Mensagens por hora</h2><span class="muted" id="chart-total">—</span></div>
+        <div class="chart-wrap">
+          <div class="yaxis" id="chart-yaxis"><span>10</span><span>5</span><span>0</span></div>
+          <div class="bars" id="chart-bars"></div>
+        </div>
+      </article>
+
+      <article class="panel calendar-panel">
+        <div class="panel-head"><h2>Sessão</h2><span class="muted" id="s-auth">-</span></div>
+        <div class="stat-row"><span>Sessão na API</span><strong id="s-auth-saved">-</strong></div>
+        <div class="stat-row"><span>Memória</span><strong id="s-memory">-</strong></div>
+        <div class="stat-row"><span>Último ping</span><strong id="s-keepalive">-</strong></div>
+        <div class="stat-row"><span>Uptime</span><strong id="s-uptime">-</strong></div>
+        <div class="growth">
+          <div><strong>Estabilidade</strong><small id="health-caption">sem quedas</small></div>
+          <div class="ring" id="health-ring"><span id="health-value">100%</span></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel connect" id="conexao">
+      <div class="panel-head">
+        <h2>Conectar número</h2>
+        <div class="table-actions">
+          <button id="qr-btn" class="ghost tiny" type="button" title="Gerar novo QR">QR</button>
+          <button id="disconnect-btn" class="danger tiny" type="button">Desconectar</button>
+        </div>
+      </div>
+      <p class="muted" id="connect-hint">Escaneie o QR Code com o WhatsApp ou use o código de pareamento.</p>
+      <div id="qr-wrap" class="qr-wrap hidden">
+        <img id="qr-image" alt="QR Code do WhatsApp" />
+        <small id="qr-updated"></small>
+      </div>
+      <div class="pairing">
+        <label for="pair-number">Número (DDI + DDD + número)</label>
+        <div class="row">
+          <input id="pair-number" type="tel" placeholder="5511999999999" inputmode="numeric" />
+          <button id="pair-btn" type="button">Gerar código</button>
+        </div>
+        <div id="pair-code" class="pair-code hidden"></div>
+      </div>
+      <p id="connect-feedback" class="feedback"></p>
+    </section>
+
+    <section class="grid-2">
+      <article class="panel table-panel" id="donos">
+        <div class="table-head">
+          <h2>Donos <span class="muted" id="owners-count"></span></h2>
+          <div class="table-actions"><button id="owners-refresh" aria-label="Atualizar donos">⟳</button></div>
+        </div>
+        <form class="inline-form" id="owner-add-form">
+          <input id="owner-number-input" type="tel" inputmode="numeric" placeholder="Adicionar dono: 5511999999999" />
+          <button type="submit">Adicionar</button>
+        </form>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Número</th><th>Papel</th><th></th></tr></thead>
+            <tbody id="owners-body"></tbody>
+          </table>
+        </div>
+        <p id="owners-feedback" class="feedback"></p>
+      </article>
+
+      <article class="panel table-panel" id="grupos">
+        <div class="table-head">
+          <h2>Grupos <span class="muted" id="groups-count"></span></h2>
+          <div class="table-actions">
+            <button id="groups-refresh" aria-label="Atualizar grupos">⟳</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Grupo</th><th>Membros</th><th>Admins</th><th>Bot</th><th>Uptime</th><th></th></tr></thead>
+            <tbody id="groups-body"></tbody>
+          </table>
+        </div>
+        <p id="groups-feedback" class="feedback"></p>
+      </article>
+    </section>
+
+    <section class="grid-2">
+      <article class="panel" id="config">
+        <div class="panel-head"><h2>Configurações</h2></div>
         <form id="settings-form">
           <label>Nome do bot <input name="botName" id="f-botName" maxlength="40" /></label>
           <label>Nome do dono (no menu) <input name="ownerName" id="f-ownerName" maxlength="40" /></label>
@@ -145,107 +259,76 @@ export function panelPage({ botName = 'WaBot' } = {}) {
           <button type="submit">Salvar configurações</button>
           <p id="settings-feedback" class="feedback"></p>
         </form>
-        <p class="hint">Dica: envie <code>/id</code> no WhatsApp para descobrir seu número e cole em "Donos".</p>
+        <p class="hint">Dica: envie <code>/id</code> no WhatsApp para descobrir seu número.</p>
       </article>
 
-      <article class="card logs-card">
-        <h2>Logs
-          <span class="logs-actions">
-            <button id="logs-copy" class="ghost tiny" type="button">copiar</button>
-            <button id="logs-clear" class="ghost tiny" type="button">limpar</button>
-          </span>
-        </h2>
-        <pre id="logs" class="logs"></pre>
+      <article class="panel" id="ferramentas">
+        <div class="panel-head"><h2>Ferramentas</h2></div>
+        <div class="tools">
+          <button id="tool-restart" type="button">Reiniciar conexão</button>
+          <button id="tool-reload" type="button">Recarregar comandos</button>
+          <button id="tool-ffmpeg" type="button">Testar ffmpeg</button>
+          <button id="tool-backup" type="button">Baixar configurações</button>
+          <button id="storage-test" type="button">Testar armazenamento</button>
+        </div>
+        <p id="tools-feedback" class="feedback"></p>
+        <pre class="logs hidden" id="storage-output"></pre>
+        <h3 class="diag-title">Diagnóstico</h3>
+        <div class="stat-row"><span>Node</span><strong id="diag-node">-</strong></div>
+        <div class="stat-row"><span>ffmpeg</span><strong id="diag-ffmpeg">-</strong></div>
+        <div class="stat-row"><span>Comandos</span><strong id="diag-commands">-</strong></div>
+        <div class="stat-row"><span>Instância</span><strong id="diag-instance">-</strong></div>
+        <div class="stat-row"><span>Memória</span><strong id="diag-memory">-</strong></div>
+        <div class="stat-row"><span>Armazenamento</span><strong id="diag-storage">-</strong></div>
       </article>
     </section>
 
-    <section class="card">
-      <h2>Imagens do WhatsApp</h2>
-      <p class="muted">As imagens são salvas na API remota e permanecem disponíveis após reinícios da Render. Boas-vindas e saída usam a mesma imagem em todos os grupos.</p>
-      <div class="image-settings">
-        <div class="image-setting">
-          <label for="image-menu-file">Imagem do menu</label>
-          <input id="image-menu-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-menu-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-menu-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-menu-clear">Remover</button>
-          </div>
-        </div>
-        <div class="image-setting">
-          <label for="image-menumemb-file">Imagem do menu de membros</label>
-          <input id="image-menumemb-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-menumemb-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-menumemb-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-menumemb-clear">Remover</button>
-          </div>
-        </div>
-        <div class="image-setting">
-          <label for="image-menuadm-file">Imagem do menu de admin</label>
-          <input id="image-menuadm-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-menuadm-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-menuadm-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-menuadm-clear">Remover</button>
-          </div>
-        </div>
-        <div class="image-setting">
-          <label for="image-menudono-file">Imagem do menu do dono</label>
-          <input id="image-menudono-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-menudono-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-menudono-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-menudono-clear">Remover</button>
-          </div>
-        </div>
-        <div class="image-setting">
-          <label for="image-menusalas-file">Imagem do menu de salas</label>
-          <input id="image-menusalas-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-menusalas-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-menusalas-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-menusalas-clear">Remover</button>
-          </div>
-        </div>
-        <div class="image-setting">
-          <label for="image-welcome-file">Imagem de boas-vindas</label>
-          <input id="image-welcome-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-welcome-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-welcome-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-welcome-clear">Remover</button>
-          </div>
-        </div>
-        <div class="image-setting">
-          <label for="image-leave-file">Imagem de saída</label>
-          <input id="image-leave-file" type="file" accept="image/jpeg,image/png,image/webp" />
-          <span id="image-leave-status" class="muted">Verificando...</span>
-          <div class="actions">
-            <button type="button" id="image-leave-upload">Enviar</button>
-            <button type="button" class="ghost" id="image-leave-clear">Remover</button>
-          </div>
-        </div>
+    <section class="panel" id="imagens">
+      <div class="panel-head"><h2>Imagens do WhatsApp</h2></div>
+      <p class="muted">As imagens ficam na API remota e sobrevivem aos reinícios da Render. Boas-vindas e saída usam a mesma imagem em todos os grupos.</p>
+      <div class="image-settings">${imageFields}
       </div>
       <p id="images-feedback" class="feedback"></p>
-      <p class="hint">Limite: 2 MB por imagem. Cada menu tem a sua imagem. Pelo WhatsApp: <code>.fotomenu menu</code>, <code>.fotomenu membros</code>, <code>.fotomenu admin</code>, <code>.fotomenu dono</code>, <code>.fotomenu salas</code> marcando a imagem.</p>
+      <p class="hint">Limite: 2 MB por imagem. Pelo WhatsApp: <code>.fotomenu menu</code>, <code>.fotomenu membros</code>, <code>.fotomenu admin</code>, <code>.fotomenu dono</code>, <code>.fotomenu salas</code> marcando a imagem.</p>
     </section>
 
-    <section class="card storage">
-      <h2>Armazenamento (apifile)</h2>
-      <div class="stat-row"><span>Pasta remota</span><strong id="st-root">-</strong></div>
-      <div class="stat-row"><span>Status</span><strong id="st-status">-</strong></div>
-      <div class="stat-row"><span>Última gravação</span><strong id="st-last">-</strong></div>
-      <div class="stat-row"><span>Formato de URL</span><strong id="st-form">-</strong></div>
-      <div class="actions">
-        <button type="button" class="ghost" id="storage-test">Testar armazenamento</button>
+    <section class="panel storage" id="logs">
+      <div class="panel-head">
+        <h2>Logs</h2>
+        <div class="table-actions">
+          <button id="logs-copy" class="ghost tiny" type="button">copiar</button>
+          <button id="logs-clear" class="ghost tiny" type="button">limpar</button>
+        </div>
       </div>
-      <pre class="logs hidden" id="storage-output" style="height:auto;max-height:220px;margin-top:12px"></pre>
-      <p class="hint">Todo o estado (sessão do WhatsApp, configurações, grupos, AFK e logs) é gravado nessa pasta porque o disco do Render é efêmero. Se algo falhar, o teste acima mostra exatamente qual passo e qual URL.</p>
+      <pre id="logs" class="logs"></pre>
+      <div class="storage-foot">
+        <span>Pasta remota: <b id="st-root">-</b></span>
+        <span>Status: <b id="st-status">-</b></span>
+        <span>Última gravação: <b id="st-last">-</b></span>
+        <span>Formato: <b id="st-form">-</b></span>
+      </div>
     </section>
   </main>
+</div>
 
-  <script src="/static/panel.js?v=9"></script>
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<div class="loading-screen" id="loadingScreen" aria-live="polite">
+  <div class="loader-brand">${escapeHtml(botName)}<span>.</span></div>
+  <div class="loader-spinner"></div>
+  <div class="loader-caption">Carregando o painel</div>
+  <div class="loader-track"><span></span></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<nav class="mobile-menu" aria-label="Menu mobile">
+  <button class="active" data-target="overview">⌂<small>Geral</small></button>
+  <button data-target="conexao">⌁<small>Conectar</small></button>
+  <button data-target="grupos">▥<small>Grupos</small></button>
+  <button data-target="ferramentas">✦<small>Tools</small></button>
+  <button data-target="logs">≡<small>Logs</small></button>
+</nav>
+
+<script src="/static/panel.js?v=10"></script>
 </body>
 </html>`;
 }

@@ -462,6 +462,13 @@ export async function logout() {
   logger.warn('Sessão do WhatsApp desconectada pelo painel');
 }
 
+/** Reinicia a conexão mantendo a sessão (ferramenta do painel). */
+export async function restartConnection() {
+  await stopConnection();
+  sessionInvalidated = false;
+  return startConnection();
+}
+
 /** Descarta o socket atual e abre outro, para gerar um QR novo. */
 export async function restartForQr() {
   await stopConnection();

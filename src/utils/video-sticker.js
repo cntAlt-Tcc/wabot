@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import ffmpegPath from 'ffmpeg-static';
+import ffmpegStatic from 'ffmpeg-static';
 
 export const MAX_STICKER_SECONDS = 10;
 export const MAX_STICKER_BYTES = 1024 * 1024;
@@ -16,9 +16,52 @@ const QUALITIES = [
   { lossless: 0, quality: 40, fps: 6 }
 ];
 
+// O binário do ffmpeg-static nem sempre chega no host (instalação sem download,
+// imagem enxuta): procura também no PATH e nos caminhos usuais antes de desistir.
+const FFMPEG_CANDIDATES = [...new Set([
+  process.env.FFMPEG_PATH,
+  ffmpegStatic,
+  'ffmpeg',
+  '/usr/bin/ffmpeg',
+  '/usr/local/bin/ffmpeg'
+].filter(Boolean))];
+
+let resolvedBinary;
+
+export function resolveFfmpeg() {
+  if (resolvedBinary) return resolvedBinary;
+  for (const candidate of FFMPEG_CANDIDATES) {
+    try {
+      execFileSync(candidate, ['-version'], { timeout: 5000, stdio: 'pipe' });
+      resolvedBinary = candidate;
+      return candidate;
+    } catch {
+      // tenta o próximo
+    }
+  }
+  return null;
+}
+
+/** Diagnóstico usado pelo painel: qual binário foi achado e qual a versão. */
+export function ffmpegInfo() {
+  const binary = resolveFfmpeg();
+  if (!binary) return { ok: false, binary: null, version: null, candidates: FFMPEG_CANDIDATES };
+  let version = null;
+  try {
+    version = String(execFileSync(binary, ['-version'], { timeout: 5000, stdio: 'pipe' })).split('\n')[0];
+  } catch {
+    // versão é informativa; o binário já respondeu ao probe
+  }
+  return { ok: true, binary, version, candidates: FFMPEG_CANDIDATES };
+}
+
 function run(args) {
+  const binary = resolveFfmpeg();
+  if (!binary) {
+    return Promise.reject(new Error('ffmpeg não encontrado no servidor (instale ou defina FFMPEG_PATH)'));
+  }
   return new Promise((resolve, reject) => {
-    execFile(ffmpegPath, args, { maxBuffer: 8 * 1024 * 1024 }, (error, _stdout, stderr) => {
+    execFile(binary, ['-nostdin', ...args], { maxBuffer: 8 * 1024 * 1024 }, (error, _stdout, stderr) => {
       if (error) {
         const detail = String(stderr || error.message).trim().split('\n').slice(-2).join(' ');
         reject(new Error(detail || 'falha ao converter a mídia'));
@@ -82,4 +125,4 @@ export async function mediaDuration(buffer, extension = 'mp4') {
   });
 }
 
-export default { toStickerWebp, toOpusOgg, mediaDuration, MAX_STICKER_SECONDS, OPUS_MIME };
+export default { toStickerWebp, toOpusOgg, mediaDuration, resolveFfmpeg, ffmpegInfo, MAX_STICKER_SECONDS, OPUS_MIME };

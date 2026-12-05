@@ -239,3 +239,38 @@ test('logout limpa a sessão', async () => {
   assert.equal(response.status, 302);
   assert.match(response.headers.get('set-cookie'), /Max-Age=0/);
 });
+
+test('/api/overview junta status, donos, grupos e diagnóstico', async () => {
+  const { cookie } = await login();
+  const response = await get('/api/overview', cookie);
+  assert.equal(response.status, 200);
+
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.status.hourly), 'o painel desenha o gráfico por hora');
+  assert.ok(body.owners.length > 0);
+  assert.equal(body.owners[0].principal, true);
+  assert.ok(body.owners.some(owner => owner.number === '5511999999999'));
+  // Sem conexão o painel ainda responde, só avisa que não há grupos.
+  assert.equal(body.groups.available, false);
+  assert.ok(body.groups.error);
+  assert.equal(body.diagnostics.ffmpeg.ok, true);
+  assert.equal(typeof body.diagnostics.commands.total, 'number');
+});
+
+test('POST /api/tools/reload recarrega os comandos', async () => {
+  const { cookie } = await login();
+  const response = await postJson('/api/tools/reload', {}, cookie);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.ok(body.commands > 0);
+});
+
+test('POST /api/tools/groups/leave recusa jid que não é grupo', async () => {
+  const { cookie } = await login();
+  const response = await postJson('/api/tools/groups/leave', { jid: '5511999999999@s.whatsapp.net' }, cookie);
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+});
