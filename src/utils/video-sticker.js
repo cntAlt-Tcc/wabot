@@ -114,6 +114,14 @@ export async function toOpusOgg(buffer, extension = 'mp4') {
   });
 }
 
+/** O vídeo tem faixa de áudio? Sem isso a figurinha "com som" sairia muda. */
+export async function hasAudioStream(buffer, extension = 'mp4') {
+  return withTempInput(buffer, extension, async input => {
+    const output = await run(['-i', input, '-f', 'null', '-']).catch(error => error.message);
+    return /:\s*Audio:/.test(String(output));
+  });
+}
+
 /** Duração em segundos, lida do próprio ffmpeg (não depende de ffprobe). */
 export async function mediaDuration(buffer, extension = 'mp4') {
   return withTempInput(buffer, extension, async input => {
@@ -125,4 +133,13 @@ export async function mediaDuration(buffer, extension = 'mp4') {
   });
 }
 
-export default { toStickerWebp, toOpusOgg, mediaDuration, resolveFfmpeg, ffmpegInfo, MAX_STICKER_SECONDS, OPUS_MIME };
+export default {
+  toStickerWebp,
+  toOpusOgg,
+  mediaDuration,
+  hasAudioStream,
+  resolveFfmpeg,
+  ffmpegInfo,
+  MAX_STICKER_SECONDS,
+  OPUS_MIME
+};
