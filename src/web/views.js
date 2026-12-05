@@ -7,58 +7,87 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-export function loginPage({ error = '', publicUrl = '' } = {}) {
+export function loginPage({ error = '', publicUrl = '', botName = 'WaBot' } = {}) {
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Painel do WaBot</title>
+  <meta name="theme-color" content="#0b0b0d" />
+  <title>Entrar · ${escapeHtml(botName)}</title>
+  <script>
+    try {
+      var saved = localStorage.getItem('wabot-theme');
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    } catch (error) {}
+  </script>
   <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
-      background: radial-gradient(circle at 20% 0%, #123 0%, #070b12 55%, #04060a 100%);
-      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      color: #e6edf7; padding: 24px;
-    }
-    .card {
-      width: 100%; max-width: 380px; background: #0d1520; border: 1px solid #1e2c3d;
-      border-radius: 18px; padding: 32px; box-shadow: 0 24px 60px rgba(0,0,0,.45);
-    }
-    .logo { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
-      background: linear-gradient(135deg, #22c55e, #0ea5e9); font-size: 24px; margin-bottom: 18px; }
-    h1 { font-size: 20px; margin: 0 0 6px; }
-    p.sub { margin: 0 0 24px; color: #8fa3ba; font-size: 14px; }
-    label { display: block; font-size: 13px; color: #a9bcd1; margin-bottom: 8px; }
-    input[type=password] {
-      width: 100%; padding: 13px 14px; border-radius: 11px; border: 1px solid #24374b;
-      background: #08101a; color: #e6edf7; font-size: 15px; outline: none;
-    }
-    input[type=password]:focus { border-color: #0ea5e9; box-shadow: 0 0 0 3px rgba(14,165,233,.18); }
-    button {
-      width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 11px;
-      background: linear-gradient(135deg, #22c55e, #16a34a); color: #04120a;
-      font-weight: 700; font-size: 15px; cursor: pointer;
-    }
-    button:hover { filter: brightness(1.08); }
-    .error { margin-top: 14px; background: #3a1116; border: 1px solid #7f1d1d; color: #fca5a5;
-      padding: 10px 12px; border-radius: 10px; font-size: 13px; }
-    footer { margin-top: 22px; font-size: 12px; color: #5f7288; text-align: center; }
+    :root{color-scheme:light;--bg:#e9e9eb;--panel:#fff;--text:#171719;--muted:#71717a;--line:#e4e4e7;--field:#f7f7f8;--btn-bg:#171719;--btn-fg:#fff;--error-bg:#f7e3de;--error-fg:#9c4a35;--glow-a:#c9d6ff;--glow-b:#e7d6ff;--shadow:0 30px 70px #1d1d1f1a}
+    [data-theme=dark]{color-scheme:dark;--bg:#0b0b0d;--panel:#151518;--text:#ececef;--muted:#8b8b93;--line:#26262b;--field:#1b1b1f;--btn-bg:#f2f2f4;--btn-fg:#141416;--error-bg:#3d2320;--error-fg:#f0907a;--glow-a:#1b2a4a;--glow-b:#2a1b3d;--shadow:0 30px 70px #00000066}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;position:relative;overflow:hidden;transition:background .25s,color .25s}
+    body:before{content:"";position:absolute;width:min(760px,130%);aspect-ratio:1;border-radius:50%;top:-32%;left:-12%;pointer-events:none;background:radial-gradient(circle at 32% 32%,var(--glow-a),transparent 62%),radial-gradient(circle at 68% 68%,var(--glow-b),transparent 58%);filter:blur(18px);opacity:.9}
+    .card{position:relative;width:100%;max-width:392px;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:30px;box-shadow:var(--shadow);animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+    .brand{display:flex;align-items:center;gap:11px;margin-bottom:22px}
+    .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--btn-bg);color:var(--btn-fg)}
+    .logo svg{width:23px;height:23px}
+    .brand strong{font-size:15px;letter-spacing:-.2px}
+    .brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:1.1px;text-transform:uppercase;margin-top:2px}
+    h1{font-size:22px;letter-spacing:-.6px;margin:0 0 6px}
+    .sub{margin:0 0 22px;font-size:13px;color:var(--muted);line-height:1.55}
+    .sub code{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:11px}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px}
+    .field{position:relative}
+    input{width:100%;padding:13px 46px 13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--text);font-size:15px;outline:none;transition:border-color .2s,box-shadow .2s,background .25s}
+    input:focus{border-color:var(--muted);box-shadow:0 0 0 3px #7f7f8a22}
+    .eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--muted);width:32px;height:32px;border-radius:9px;display:grid;place-items:center;cursor:pointer;transition:background .2s,color .2s}
+    .eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+    .eye svg.off{display:none}
+    .eye.showing svg.on{display:none}
+    .eye.showing svg.off{display:block}
+    .eye:hover{background:var(--field);color:var(--text)}
+    button[type=submit]{width:100%;margin-top:18px;padding:13px;border:0;border-radius:12px;background:var(--btn-bg);color:var(--btn-fg);font-weight:700;font-size:15px;cursor:pointer;transition:transform .15s,filter .2s}
+    button[type=submit]:active{transform:scale(.985)}
+    .error{margin-top:14px;background:var(--error-bg);color:var(--error-fg);padding:11px 13px;border-radius:11px;font-size:13px;animation:rise .3s ease both}
+    footer{margin-top:20px;font-size:11px;color:var(--muted);text-align:center;word-break:break-all}
+    @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+    @media(max-width:420px){.card{padding:24px;border-radius:18px}h1{font-size:20px}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   </style>
 </head>
 <body>
   <form class="card" method="post" action="/painel/login">
-    <div class="logo">🤖</div>
-    <h1>Painel do WaBot</h1>
-    <p class="sub">Entre com a senha do painel definida em <code>CONFIG_PANEL_PASSWORD</code>.</p>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7.5" width="17" height="11.5" rx="3.5"/><path d="M12 3.5v4"/><circle cx="12" cy="3" r="1.1"/><path d="M9 12.5v1.6M15 12.5v1.6"/></svg></div>
+      <div><strong>${escapeHtml(botName)}</strong><small>Painel</small></div>
+    </div>
+    <h1>Entrar no painel</h1>
+    <p class="sub">Informe a senha definida em <code>CONFIG_PANEL_PASSWORD</code>.</p>
     <label for="password">Senha</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus />
+    <div class="field">
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus placeholder="••••••••" />
+      <button type="button" class="eye" id="eye" aria-label="Mostrar senha" title="Mostrar senha">
+        <svg class="on" viewBox="0 0 24 24"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.1"/></svg>
+        <svg class="off" viewBox="0 0 24 24"><path d="M17.9 17.9A10 10 0 0 1 12 19.5C5.5 19.5 1.5 12 1.5 12a18.4 18.4 0 0 1 5.1-5.9M9.9 4.7A9.1 9.1 0 0 1 12 4.5c6.5 0 10.5 7.5 10.5 7.5a18.5 18.5 0 0 1-2.2 3.2M13.4 13.4a3.1 3.1 0 1 1-4.3-4.4"/><path d="M2 2l20 20"/></svg>
+      </button>
+    </div>
     <button type="submit">Entrar</button>
     ${error ? `<div class="error">${escapeHtml(error)}</div>` : ''}
     <footer>${escapeHtml(publicUrl || '')}</footer>
   </form>
+  <script>
+    var field = document.getElementById('password');
+    var eye = document.getElementById('eye');
+    eye.addEventListener('click', function () {
+      var hidden = field.type === 'password';
+      field.type = hidden ? 'text' : 'password';
+      eye.classList.toggle('showing', hidden);
+      eye.setAttribute('aria-label', hidden ? 'Ocultar senha' : 'Mostrar senha');
+      eye.setAttribute('title', hidden ? 'Ocultar senha' : 'Mostrar senha');
+      field.focus();
+    });
+  </script>
 </body>
 </html>`;
 }
@@ -90,9 +119,16 @@ export function panelPage({ botName = 'WaBot' } = {}) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#e8e8ea" />
+  <meta name="theme-color" id="theme-color" content="#e8e8ea" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=9" />
+  <script>
+    try {
+      var saved = localStorage.getItem('wabot-theme');
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    } catch (error) {}
+  </script>
+  <link rel="stylesheet" href="/static/panel.css?v=12" />
 </head>
 <body>
 <div class="app">
@@ -103,6 +139,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
     </div>
     <nav class="nav" aria-label="Menu principal">
       <button class="active" data-target="overview"><span class="ico">⌂</span>Visão geral</button>
+      <button data-target="mensagens"><span class="ico">✉</span>Mensagens</button>
       <button data-target="conexao"><span class="ico">⌁</span>Conexão</button>
       <button data-target="donos"><span class="ico">♙</span>Donos</button>
       <button data-target="grupos"><span class="ico">▥</span>Grupos</button>
@@ -117,6 +154,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
       <button id="promo-refresh" type="button">Atualizar</button>
     </div>
     <nav class="nav bottom">
+      <button id="theme-toggle" type="button" aria-pressed="false"><span class="ico" id="theme-icon">☾</span><span id="theme-label">Tema escuro</span></button>
       <button id="help-button"><span class="ico">◉</span>Ajuda</button>
       <form method="post" action="/painel/logout"><button type="submit"><span class="ico">⇥</span>Sair</button></form>
     </nav>
@@ -181,6 +219,26 @@ export function panelPage({ botName = 'WaBot' } = {}) {
           <div class="ring" id="health-ring"><span id="health-value">100%</span></div>
         </div>
       </article>
+    </section>
+
+    <section class="panel chat-panel" id="mensagens">
+      <div class="panel-head">
+        <h2>Últimas mensagens</h2>
+        <span class="muted" id="chat-updated">últimas 10 lidas</span>
+      </div>
+      <div class="wa">
+        <header class="wa-head">
+          <div class="wa-avatar" id="chat-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7.5" width="17" height="11.5" rx="3.5"/><path d="M12 3.5v4"/><circle cx="12" cy="3" r="1.1"/><path d="M9 12.5v1.6M15 12.5v1.6"/></svg></div>
+          <div class="wa-who">
+            <strong id="chat-title">WhatsApp</strong>
+            <small id="chat-sub">aguardando mensagens</small>
+          </div>
+          <span class="wa-count" id="chat-count">0</span>
+        </header>
+        <div class="wa-body" id="chat-body">
+          <p class="wa-empty">Nada por aqui ainda. Assim que o bot receber uma mensagem, ela aparece nesta tela.</p>
+        </div>
+      </div>
     </section>
 
     <section class="panel connect" id="conexao">
@@ -328,7 +386,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <button data-target="logs-panel">≡<small>Logs</small></button>
 </nav>
 
-<script src="/static/panel.js?v=10"></script>
+<script src="/static/panel.js?v=13"></script>
 </body>
 </html>`;
 }

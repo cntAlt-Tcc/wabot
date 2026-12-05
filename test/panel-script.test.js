@@ -13,7 +13,9 @@ test('painel.js roda de ponta a ponta e preenche o status', async () => {
       scrollTop: 0, clientHeight: 300, scrollHeight: 100,
       children: [], childElementCount: 0, firstChild: null,
       classList: { add() {}, remove() {}, toggle() {} },
-      addEventListener() {}, remove() {},
+      handlers: {},
+      addEventListener(type, handler) { node.handlers[type] = handler; },
+      remove() {},
       appendChild(child) {
         node.children.push(child);
         node.childElementCount = node.children.length;
@@ -51,7 +53,16 @@ test('painel.js roda de ponta a ponta e preenche o status', async () => {
       storage: {},
       qrDataUrl: null
     },
-    '/api/logs': { ok: true, lines: [{ seq: 1, at: Date.now(), level: 'info', message: 'teste' }] }
+    '/api/logs': { ok: true, lines: [{ seq: 1, at: Date.now(), level: 'info', message: 'teste' }] },
+    '/api/messages': {
+      ok: true,
+      me: { number: '5511999999999', name: 'Bot' },
+      connection: 'open',
+      messages: [
+        { seq: 1, at: Date.now() - 60000, chatJid: '1@g.us', chatName: 'Grupo teste', isGroup: true, fromMe: false, fromName: 'Ana', text: 'bom dia!', kind: 'texto' },
+        { seq: 2, at: Date.now(), chatJid: '1@g.us', chatName: 'Grupo teste', isGroup: true, fromMe: true, fromName: 'Bot', text: 'Bom dia, Ana!', kind: 'texto' }
+      ]
+    }
   };
 
   const timers = [];
@@ -63,12 +74,20 @@ test('painel.js roda de ponta a ponta e preenche o status', async () => {
     setTimeout: globalThis.setTimeout
   };
 
+  const documentElement = element();
   globalThis.document = {
     getElementById: get,
     createElement: element,
     addEventListener() {},
     querySelectorAll: () => [],
-    body: element()
+    body: element(),
+    documentElement
+  };
+  const stored = {};
+  globalThis.localStorage = {
+    getItem: key => (key in stored ? stored[key] : null),
+    setItem: (key, value) => { stored[key] = String(value); },
+    removeItem: key => { delete stored[key]; }
   };
   globalThis.window = { confirm: () => false, location: { reload() {} }, addEventListener() {} };
   globalThis.fetch = async url => ({
@@ -91,7 +110,26 @@ test('painel.js roda de ponta a ponta e preenche o status', async () => {
     assert.ok(get('groups-body').innerHTML.includes('Grupo teste'), 'grupos aparecem na tabela');
     assert.ok(get('chart-bars').innerHTML.includes('bar-col'), 'gráfico é montado');
     assert.ok(get('logs').textContent.includes('teste'), 'log deve aparecer no painel');
+
+    // Chat estilo WhatsApp com as últimas mensagens.
+    const chat = get('chat-body').innerHTML;
+    assert.ok(chat.includes('bom dia!'), 'mensagem recebida aparece no chat');
+    assert.ok(chat.includes('wa-row out'), 'mensagem do bot fica alinhada à direita');
+    assert.ok(chat.includes('Grupo teste · Ana'), 'bolha mostra grupo e autor');
+    assert.equal(get('chat-count').textContent, '2');
     assert.ok(timers.length >= 2, 'o painel precisa agendar as atualizações');
+
+    // Tema: o botão alterna claro/escuro e grava a escolha para a próxima visita.
+    assert.equal(documentElement.dataset.theme, 'light');
+    const themeToggle = get('theme-toggle');
+    themeToggle.handlers.click();
+    assert.equal(documentElement.dataset.theme, 'dark');
+    assert.equal(globalThis.localStorage.getItem('wabot-theme'), 'dark');
+    assert.equal(get('theme-label').textContent, 'Tema claro');
+    assert.equal(get('theme-icon').textContent, '☀');
+    themeToggle.handlers.click();
+    assert.equal(documentElement.dataset.theme, 'light');
+    assert.equal(get('theme-icon').textContent, '☾');
   } finally {
     Object.assign(globalThis, previous);
   }

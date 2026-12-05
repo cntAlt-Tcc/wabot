@@ -2,6 +2,52 @@
   const $ = id => document.getElementById(id);
   const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
 
+  const THEME_KEY = 'wabot-theme';
+
+  function storedTheme() {
+    try {
+      return localStorage.getItem(THEME_KEY);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function saveTheme(theme) {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (error) {}
+  }
+
+  function applyTheme(theme) {
+    const dark = theme === 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const button = $('theme-toggle');
+    if (button) {
+      button.dataset.theme = dark ? 'dark' : 'light';
+      if (button.setAttribute) button.setAttribute('aria-pressed', String(dark));
+      if (button.setAttribute) button.setAttribute('title', dark ? 'Mudar para tema claro' : 'Mudar para tema escuro');
+    }
+    const icon = $('theme-icon');
+    if (icon) icon.textContent = dark ? '☀' : '☾';
+    const label = $('theme-label');
+    if (label) label.textContent = dark ? 'Tema claro' : 'Tema escuro';
+    const meta = $('theme-color');
+    if (meta && meta.setAttribute) meta.setAttribute('content', dark ? '#0b0b0d' : '#e8e8ea');
+  }
+
+  function initTheme() {
+    // O <head> já aplicou o tema antes da pintura; aqui só sincronizamos o botão.
+    const initial = document.documentElement.dataset.theme || storedTheme() || 'light';
+    applyTheme(initial === 'dark' ? 'dark' : 'light');
+    const button = $('theme-toggle');
+    if (!button) return;
+    button.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      saveTheme(next);
+      applyTheme(next);
+    });
+  }
+
   const state = {
     lastLogSeq: 0,
     settingsLoaded: false,
@@ -105,6 +151,81 @@
     if (axis) {
       const middle = max > 2 ? Math.round(max / 2) : '';
       axis.innerHTML = `<span>${max}</span><span>${middle}</span><span>0</span>`;
+    }
+  }
+
+  const KIND_LABEL = { imagem: 'imagem', vídeo: 'vídeo', áudio: 'áudio', figurinha: 'figurinha', documento: 'documento' };
+  const KIND_ICON = { imagem: '▤', vídeo: '▶', áudio: '♪', figurinha: '◆', documento: '▦' };
+  const TICK = '<svg class="wa-tick" viewBox="0 0 16 11" aria-hidden="true"><path d="M11.3.7 5 7l-2.3-2.3-1.1 1.1L5 9.2 12.4 1.8z"/><path d="M15.6 1.1 9.3 7.4 8.2 6.3 7.1 7.4l2.2 2.2 7.4-7.4z"/></svg>';
+
+  function chatLabel(jid, isGroup) {
+    if (!jid) return '';
+    const number = String(jid).replace(/@.*$/, '');
+    return isGroup ? `Grupo ${number}` : `+${number}`;
+  }
+
+  function chatTime(at) {
+    const date = new Date(at || Date.now());
+    return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderChat(payload = {}) {
+    const body = $('chat-body');
+    if (!body) return;
+    const messages = Array.isArray(payload.messages) ? payload.messages : [];
+    const me = payload.me || state.status?.me || null;
+
+    const title = $('chat-title');
+    if (title) title.textContent = me?.name || (me?.number ? `+${me.number}` : (state.settings?.botName || 'WaBot'));
+    const sub = $('chat-sub');
+    if (sub) {
+      const who = me?.number ? `+${me.number}` : 'aguardando conexão';
+      sub.textContent = messages.length
+        ? `${who} · ${messages.length} de 10 últimas mensagens`
+        : `${who} · aguardando mensagens`;
+    }
+    const count = $('chat-count');
+    if (count) count.textContent = String(messages.length);
+    const updated = $('chat-updated');
+    if (updated) updated.textContent = messages.length ? 'últimas 10 lidas' : 'sem mensagens';
+
+    if (!messages.length) {
+      body.innerHTML = '<p class="wa-empty">Nada por aqui ainda. Assim que o bot receber uma mensagem, ela aparece nesta tela.</p>';
+      return;
+    }
+
+    let previous = null;
+    const bubbles = messages.map(item => {
+      const mine = Boolean(item.fromMe);
+      const chat = item.chatName || chatLabel(item.chatJid, item.isGroup);
+      const author = mine ? 'Você' : (item.fromName || '');
+      // Em conversa individual o nome do chat e do autor são o mesmo.
+      const meta = author && author !== chat ? [chat, author].filter(Boolean).join(' · ') : chat;
+      const sameAuthor = previous && previous.meta === meta && previous.mine === mine;
+      previous = { meta, mine };
+      const kind = item.kind && KIND_LABEL[item.kind]
+        ? `<span class="wa-kind">${KIND_ICON[item.kind]} ${KIND_LABEL[item.kind]}</span>`
+        : '';
+      const text = item.text ? `<p class="wa-text">${escapeHtml(item.text)}</p>` : '';
+      return `<div class="wa-row ${mine ? 'out' : 'in'}${sameAuthor ? ' cont' : ''}">
+        <div class="wa-bubble">
+          ${meta && !sameAuthor ? `<span class="wa-name">${escapeHtml(meta)}</span>` : ''}
+          ${kind}
+          ${text}
+          <span class="wa-time">${chatTime(item.at)}${mine ? TICK : ''}</span>
+        </div>
+      </div>`;
+    });
+    body.innerHTML = `<div class="wa-day">Hoje</div>${bubbles.join('')}`;
+    body.scrollTop = body.scrollHeight;
+  }
+
+  async function refreshMessages() {
+    try {
+      renderChat(await api('/api/messages'));
+    } catch (error) {
+      if (error.message === 'sessão expirada') return;
+      renderChat({ messages: [] });
     }
   }
 
@@ -611,8 +732,11 @@
   });
   setTimeout(() => $('loadingScreen')?.classList.add('done'), 1800);
 
+  initTheme();
   refreshOverview({ groups: true });
+  refreshMessages();
   refreshLogs();
   setInterval(() => refreshOverview(), 4000);
+  setInterval(refreshMessages, 4000);
   setInterval(refreshLogs, 2000);
 })();

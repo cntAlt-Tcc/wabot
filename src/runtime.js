@@ -103,6 +103,22 @@ function hourlySeries() {
   return series;
 }
 
+// Últimas mensagens vistas pelo bot: o painel mostra como se fosse o WhatsApp.
+const RECENT_LIMIT = 10;
+const recent = [];
+let recentSeq = 0;
+
+function noteRecentMessage(entry) {
+  recentSeq += 1;
+  recent.push({ seq: recentSeq, at: Date.now(), ...entry });
+  while (recent.length > RECENT_LIMIT) recent.shift();
+}
+
+function recentMessages(limit = RECENT_LIMIT) {
+  const size = Math.max(1, Math.min(RECENT_LIMIT, Number(limit) || RECENT_LIMIT));
+  return recent.slice(-size).map(item => ({ ...item }));
+}
+
 function countMessage(direction) {
   if (direction === 'in') {
     runtime.counters.messagesReceived += 1;
@@ -172,6 +188,8 @@ export {
   setAuth,
   getStatus,
   uptimeSeconds,
-  hourlySeries
+  hourlySeries,
+  noteRecentMessage,
+  recentMessages
 };
 export default runtime;
