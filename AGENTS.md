@@ -360,6 +360,22 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - `safeReact()` engole falha de reação (mensagem apagada, chat restrito): enfeite
   nunca derruba comando. `context.react` vem do `buildContext` em `handler.js`.
 
+## Figurinha de vídeo: rapidez e caixa de progresso
+
+- `probeMedia()` (`src/utils/video-sticker.js`) lê duração e faixa de áudio numa
+  passada só: o ffmpeg sem saída (`-i arquivo`) imprime o cabeçalho e sai.
+  Antes `hasAudioStream` e `mediaDuration` rodavam `-f null -` duas vezes, e cada
+  uma decodificava o vídeo inteiro — era o grosso da demora.
+- `toStickerWebp` não tenta mais lossless (10s sempre estoura 1 MB): a primeira
+  qualidade sai da duração (≤3s q75 fps12, ≤6s q60 fps10, resto q45 fps8) e só
+  cai para as reservas se passar de 1 MB. `scale` usa `bicubic`, não `lanczos`.
+- `startProgress()` (`src/utils/progress.js`) manda uma caixa e a **edita** com
+  `{ text, edit: key }`. As edições entram em fila e só saem de 25% em 25%:
+  passo 0 (baixando, com progresso real do download) → 25 (vídeo recebido, troca
+  o título para "Criando Fig Com Áudio" quando tem som) → 50 (convertendo) → 75
+  (enviando) → 100 (pronto). Falha edita a caixa para ❌; envio separado para ⚠️.
+- Só vídeo ganha caixa; foto e figurinha pronta (forward) continuam sem nada.
+
 ## Menções em grupo com LID (o `@numero` cru na tela)
 
 - O destaque depende do **formato que o grupo usa** (`groupMetadata.addressingMode`):

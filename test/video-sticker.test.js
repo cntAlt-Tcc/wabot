@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
-import { hasAudioStream, mediaDuration, toOpusOgg, toStickerWebp } from '../src/utils/video-sticker.js';
+import { hasAudioStream, mediaDuration, probeMedia, toOpusOgg, toStickerWebp } from '../src/utils/video-sticker.js';
 
 async function makeVideo({ withAudio = true } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'wabot-test-'));
@@ -67,5 +67,22 @@ test('detecta se o vídeo tem faixa de áudio', async () => {
     assert.equal(await hasAudioStream(mudo.buffer), false);
   } finally {
     await rm(mudo.dir, { recursive: true, force: true });
+  }
+});
+
+test('probe lê duração e áudio de uma vez, sem decodificar o vídeo', async () => {
+  const comSom = await makeVideo({ withAudio: true });
+  const semSom = await makeVideo({ withAudio: false });
+  try {
+    const a = await probeMedia(comSom.buffer);
+    assert.equal(a.seconds, 2);
+    assert.equal(a.hasAudio, true);
+
+    const b = await probeMedia(semSom.buffer);
+    assert.equal(b.seconds, 2);
+    assert.equal(b.hasAudio, false);
+  } finally {
+    await rm(comSom.dir, { recursive: true, force: true });
+    await rm(semSom.dir, { recursive: true, force: true });
   }
 });
