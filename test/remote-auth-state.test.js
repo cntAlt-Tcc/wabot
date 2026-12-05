@@ -179,3 +179,66 @@ test('clear reseta a memória mesmo quando a remoção falha', async () => {
   assert.equal(fresh.creds.registered, false, 'credenciais em memória precisam ser novas');
   assert.equal((await auth.stats()).hasCreds, false);
 });
+
+test('sessão pareada volta registrada depois de um restart', async () => {
+  const store = memoryStore();
+  const auth = createRemoteAuthState({ ...store, flushDelayMs: 10 });
+  const state = await auth.getState();
+
+  state.creds.registered = true;
+  state.creds.me = { id: '5511999999999:1@s.whatsapp.net', name: 'Bot' };
+  await auth.saveCreds();
+  await auth.flushNow();
+
+  const second = createRemoteAuthState({ ...store, flushDelayMs: 10 });
+  const restored = await second.getState();
+  assert.equal(restored.creds.registered, true);
+  assert.equal(restored.creds.me.id, '5511999999999:1@s.whatsapp.net');
+
+  const check = await second.verify();
+  assert.equal(check.ok, true);
+  assert.equal(check.registered, true);
+  assert.ok(check.bytes > 0);
+});
+
+test('verify denuncia quando a API não tem credenciais', async () => {
+  const store = memoryStore();
+  const auth = createRemoteAuthState({ ...store, flushDelayMs: 10 });
+  await auth.getState();
+  const result = await auth.verify();
+  assert.equal(result.ok, false);
+  assert.equal(result.registered, false);
+  assert.match(result.error, /não encontrado/);
+});
+
+test('credenciais marcadas durante uma gravação não ficam para trás', async () => {
+  const store = memoryStore();
+  const auth = createRemoteAuthState({ ...store, flushDelayMs: 10 });
+  const state = await auth.getState();
+
+  state.creds.registered = false;
+  const inflight = auth.flushNow();
+  state.creds.registered = true;
+  await auth.saveCreds();
+  await inflight;
+  await auth.flushNow();
+
+  const saved = JSON.parse(store.files.get('auth/creds.json'));
+  assert.equal(saved.registered, true);
+});
+
+test('clear grava credenciais vazias para o próximo boot não herdar a sessão', async () => {
+  const store = memoryStore();
+  const auth = createRemoteAuthState({ ...store, flushDelayMs: 10 });
+  const state = await auth.getState();
+  state.creds.registered = true;
+  state.creds.me = { id: '5511999999999:1@s.whatsapp.net' };
+  await auth.saveCreds();
+  await auth.flushNow();
+
+  await auth.clear();
+  const saved = JSON.parse(store.files.get('auth/creds.json'));
+  assert.equal(saved.registered, false);
+  assert.equal(saved.me, undefined);
+});
+
