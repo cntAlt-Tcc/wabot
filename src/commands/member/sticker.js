@@ -14,10 +14,10 @@ export function stickerPlan({ kind, forceSilent = false, hasAudio = false }) {
   return !forceSilent && hasAudio ? 'video-sound' : 'video-silent';
 }
 
-export async function runSticker({ socket, jid, message, reply, send, forceSilent = false }) {
+export async function runSticker({ socket, jid, message, reply, send, fail = reply, warn = reply, forceSilent = false }) {
   const found = pickMedia(message);
   if (!found) {
-    await reply('❌ Não achei mídia. Mande a foto/vídeo com o comando na legenda ou marque a mídia.');
+    await fail('❌ Não achei mídia. Mande a foto/vídeo com o comando na legenda ou marque a mídia.');
     return;
   }
 
@@ -26,7 +26,7 @@ export async function runSticker({ socket, jid, message, reply, send, forceSilen
     buffer = await downloadMedia(found);
     logger.info(`figu: ${found.type} baixado (${Math.round(buffer.length / 1024)} KB)`);
   } catch (error) {
-    await reply(`❌ Não foi possível baixar a mídia: ${error.message}`);
+    await fail(`❌ Não foi possível baixar a mídia: ${error.message}`);
     return;
   }
 
@@ -45,7 +45,7 @@ export async function runSticker({ socket, jid, message, reply, send, forceSilen
       await send({ sticker: await createSticker(buffer) }, { quoted: message });
     } catch (error) {
       logger.warn(`figu: falha na figurinha estática (${error.message})`);
-      await reply(`❌ Não consegui montar a figurinha: ${error.message}`);
+      await fail(`❌ Não consegui montar a figurinha: ${error.message}`);
     }
     return;
   }
@@ -58,7 +58,7 @@ export async function runSticker({ socket, jid, message, reply, send, forceSilen
       logger.info(`figu: áudio com figurinha fixa (${Math.round(size / 1024)} KB, ${seconds}s)`);
     } catch (error) {
       logger.warn(`figu (áudio): ${error.message}`);
-      await reply(`❌ Não foi possível enviar a figurinha com áudio: ${error.message}`);
+      await fail(`❌ Não foi possível enviar a figurinha com áudio: ${error.message}`);
     }
     return;
   }
@@ -69,7 +69,7 @@ export async function runSticker({ socket, jid, message, reply, send, forceSilen
       await send({ sticker: webp }, { quoted: message });
     } catch (error) {
       logger.warn(`figu: conversão sem som falhou (${error.message})`);
-      await reply(`❌ Não consegui converter o vídeo: ${error.message}`);
+      await fail(`❌ Não consegui converter o vídeo: ${error.message}`);
     }
     return;
   }
@@ -85,7 +85,7 @@ export async function runSticker({ socket, jid, message, reply, send, forceSilen
     ]);
   } catch (error) {
     logger.warn(`figu: conversão falhou (${error.message})`);
-    await reply(`❌ Não consegui converter o vídeo: ${error.message}`);
+    await fail(`❌ Não consegui converter o vídeo: ${error.message}`);
     return;
   }
 
@@ -98,9 +98,9 @@ export async function runSticker({ socket, jid, message, reply, send, forceSilen
     logger.warn(`figu: envio nativo falhou (${error.message}); enviando separado`);
     try {
       await sendSplit(socket, jid, webp, ogg);
-      await reply(`⚠️ O WhatsApp recusou a figurinha com som (${error.message}), então enviei a figurinha e o áudio separados.`);
+      await warn(`⚠️ O WhatsApp recusou a figurinha com som (${error.message}), então enviei a figurinha e o áudio separados.`);
     } catch (fallbackError) {
-      await reply(`❌ Não foi possível enviar: ${fallbackError.message}`);
+      await fail(`❌ Não foi possível enviar: ${fallbackError.message}`);
     }
   }
 }
@@ -110,5 +110,6 @@ export default {
   description: 'Cria figurinha de foto, vídeo ou áudio (vídeo com som sai com som)',
   commands: ['figu', 'fig', 's', 'sticker', 'figurinha', 'roubar'],
   usage: '{prefix}figu [foto/vídeo/áudio]',
+  slow: true,
   handle: async context => runSticker(context)
 };

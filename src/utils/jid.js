@@ -41,12 +41,16 @@ function resolveSender(message) {
     else phones.add(jidNumber(alt));
   }
 
+  const phone = [...phones][0];
   return {
     jid,
     number: jidNumber(jid),
     isLid: isLidJid(jid),
     phones: [...phones].filter(Boolean),
-    lids: [...lids].filter(Boolean)
+    lids: [...lids].filter(Boolean),
+    // Quem manda mensagem em grupo com LID: o texto da menção usa o telefone.
+    mention: phone ? `${phone}@s.whatsapp.net` : jid,
+    mentionNumber: phone || jidNumber(jid)
   };
 }
 

@@ -11,7 +11,7 @@ export default {
   usage: '{prefix}perfil [user]',
   groupOnly: true,
   handle: async ({ reply, message, groupMetadata, groupDoc, sender, settings, pushName }) => {
-    const target = resolveTarget({ message }) || { jid: sender.jid, number: sender.number };
+    const target = resolveTarget({ message, groupMetadata }) || sender;
     const participant = findParticipant(groupMetadata, { jid: target.jid, phones: [target.number] });
     const doc = await groupDoc.read();
     const warns = doc.warnings?.[target.number]?.count || 0;
@@ -20,14 +20,14 @@ export default {
 
     const lines = [
       '👤 *PERFIL*',
-      `📞 Número: ${target.number}`,
+      `📞 Número: ${target.mentionNumber || target.number}`,
       ...(isSelf && pushName ? [`🏷️ Nome: ${pushName}`] : []),
       `🛡️ Cargo: ${ROLE[participant?.admin] || ROLE.member}`,
       `🧩 Comandos usados: ${count}`,
       `⚠️ Advertências: ${warns}`
     ];
-    if ((settings.ownerNumbers || []).includes(target.number)) lines.push('👑 Dono do bot');
+    if ((settings.ownerNumbers || []).includes(target.mentionNumber || target.number)) lines.push('👑 Dono do bot');
 
-    await reply(lines.join('\n'), { mentions: [target.jid] });
+    await reply(lines.join('\n'), { mentions: [target.mention || target.jid] });
   }
 };

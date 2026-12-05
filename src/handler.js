@@ -3,6 +3,7 @@ import { dispatchCommand } from './dispatch.js';
 import { readSettings, updateSettings } from './settings.js';
 import { createGroupDocument } from './utils/document.js';
 import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
+import { mentionJid } from './utils/mentions.js';
 import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
 import { deletedPlan, hasBlockedLink } from './utils/moderation.js';
 import { countMessage, countCommand, noteRecentMessage, runtime } from './runtime.js';
@@ -142,6 +143,10 @@ function buildContext({ sock, message, jid, isGroup, identities, metadata, setti
     return sock.sendMessage(jid, content, options);
   };
 
+  // Resultado do comando: o dispatch usa isso para escolher a reação final.
+  const result = { failed: false, warning: false };
+  const reply = (content, options) => send(typeof content === 'string' ? { text: content } : content, { quoted: message, ...options });
+
   return {
     socket: sock,
     message,
@@ -259,6 +264,8 @@ function rememberMessage(message, identities, text) {
     jid: message.key.remoteJid,
     number: identities.number,
     jidSender: identities.jid,
+    mention: identities.mention,
+    mentionNumber: identities.mentionNumber,
     text: text || '',
     key: message.key,
     message: message.message,
@@ -286,7 +293,7 @@ async function handleRevoke(sock, message, originalId) {
   if (!original || Date.now() - original.at > RECENT_TTL_MS) return;
 
   const plan = deletedPlan(original);
-  const mentions = [original.jidSender].filter(Boolean);
+  const mentions = [original.mention || original.jidSender].filter(Boolean);
   await sock.sendMessage(jid, { text: plan.text, mentions }).catch(() => {});
   if (plan.forward) {
     await sock.sendMessage(jid, { forward: plan.forward }).catch(() => {});
@@ -389,7 +396,7 @@ async function handleParticipants(sock, update) {
   const image = await getGroupImage(jid, type) || await getImage(type);
 
   for (const participant of participants) {
-    const jidParticipant = typeof participant === 'string' ? participant : participant.id;
+    const jidParticipant = mentionJid(participant) || participant.id || participant;
     const number = jidNumber(jidParticipant);
     const text = template
       .replaceAll('{numero}', number)

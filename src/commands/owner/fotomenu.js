@@ -45,6 +45,7 @@ export default {
   description: 'Define a imagem de cada menu',
   commands: ['fotomenu', 'menufoto', 'fotomenus'],
   usage: '{prefix}fotomenu [menu|membros|admin|dono|salas] (marcando uma imagem)',
+  slow: true,
   handle: async ({ message, reply, args }) => {
     const { kind, off } = resolveKind(args);
 

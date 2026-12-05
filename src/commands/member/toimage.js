@@ -5,6 +5,7 @@ export default {
   description: 'Converte uma figurinha em imagem PNG',
   commands: ['toimage', 'figuraparaimagem'],
   usage: '{prefix}toimage [figurinha]',
+  slow: true,
   handle: async ({ message, send }) => {
     const { buffer } = await downloadMediaFromMessage(message, ['sticker']);
     const image = await convertStickerToImage(buffer);

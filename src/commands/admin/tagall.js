@@ -1,3 +1,5 @@
+import { mentionOf } from '../../utils/mentions.js';
+
 export default {
   name: 'tagall',
   description: 'Menciona todos os membros do grupo',
@@ -10,8 +12,10 @@ export default {
       await reply('❌ Não consegui carregar a lista de membros.');
       return;
     }
-    const mentions = participants.map(participant => participant.id);
+    const targets = participants.map(participant => mentionOf(groupMetadata, participant.id || participant));
     const header = fullArgs.trim() ? `📢 ${fullArgs.trim()}` : '📢 Atenção, pessoal!';
-    await reply(`${header}\n\n${mentions.map(jid => `@${jid.split('@')[0]}`).join(' ')}`, { mentions });
+    await reply(`${header}\n\n${targets.map(target => target.text).join(' ')}`, {
+      mentions: targets.map(target => target.jid)
+    });
   }
 };

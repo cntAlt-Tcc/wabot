@@ -58,3 +58,12 @@ test('getRegistry devolve sempre o mesmo registro (memoizado)', async () => {
   const segundo = await getRegistry();
   assert.equal(primeiro, segundo);
 });
+
+test('só comando de mídia está marcado como demorado (reação ⏱️)', () => {
+  for (const name of ['figu', 'figu-semsom', 'smeme', 'toimage', 'flipsticker', 'revelar']) {
+    assert.equal(registry.byName.get(name)?.slow, true, `${name} devia ser slow`);
+  }
+  for (const name of ['menu', 'ping', 'id', 'sorteio', 'tagall', 'warns']) {
+    assert.equal(registry.byName.get(name)?.slow, false, `${name} não devia ser slow`);
+  }
+});

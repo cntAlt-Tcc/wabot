@@ -6,8 +6,8 @@ export default {
   commands: ['warn', 'advertir'],
   usage: '{prefix}warn [user]',
   groupOnly: true,
-  handle: async ({ reply, message, groupDoc, prefix }) => {
-    const target = resolveTarget({ message });
+  handle: async ({ reply, message, groupMetadata, groupDoc, prefix }) => {
+    const target = resolveTarget({ message, groupMetadata });
     if (!target?.number) {
       await reply(`❌ Marque a pessoa ou responda a uma mensagem dela.\nExemplo: *${prefix}warn @membro*`);
       return;
@@ -20,8 +20,8 @@ export default {
       count = (typeof previous === 'number' ? previous : previous?.count || 0) + 1;
       doc.warnings[target.number] = { count, updatedAt: new Date().toISOString() };
     });
-    await reply(`⚠️ @${target.number} recebeu uma advertência. Total neste grupo: *${count}*.`, {
-      mentions: [target.jid]
+    await reply(`⚠️ @${target.mentionNumber} recebeu uma advertência. Total neste grupo: *${count}*.`, {
+      mentions: [target.mention]
     });
   }
 };

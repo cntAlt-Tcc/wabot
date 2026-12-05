@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAudioStickerBytes, patchProto, pickMedia } from '../src/utils/sticker-audio.js';
-import command, { stickerPlan } from '../src/commands/member/sticker.js';
+import command, { runSticker, stickerPlan } from '../src/commands/member/sticker.js';
 import silentCommand from '../src/commands/member/figu-semsom.js';
 
 const sticker = {
@@ -117,4 +117,18 @@ test('figu decide pelo tipo da mídia e pelo som do vídeo', () => {
   assert.equal(stickerPlan({ kind: 'audio' }), 'audio');
   // figurinha marcada é reenviada como está
   assert.equal(stickerPlan({ kind: 'sticker' }), 'forward');
+});
+
+test('.figu sem mídia responde pelo fail() para reagir ❌', async () => {
+  const fails = [];
+  const replies = [];
+  await runSticker({
+    message: { message: { conversation: '.figu' } },
+    jid: '123@g.us',
+    reply: async text => { replies.push(text); },
+    fail: async text => { fails.push(text); }
+  });
+
+  assert.equal(replies.length, 0, 'não pode responder como sucesso');
+  assert.match(fails[0], /Não achei mídia/);
 });

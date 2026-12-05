@@ -6,8 +6,8 @@ export default {
   commands: ['demote', 'rebaixar'],
   usage: '{prefix}demote [user]',
   groupOnly: true,
-  handle: async ({ reply, message, socket, jid, prefix, isBotAdmin }) => {
-    const target = resolveTarget({ message });
+  handle: async ({ reply, message, groupMetadata, socket, jid, prefix, isBotAdmin }) => {
+    const target = resolveTarget({ message, groupMetadata });
     if (!target) {
       await reply(`❌ Marque a pessoa ou responda a mensagem dela.\nExemplo: *${prefix}demote @membro*`);
       return;
@@ -17,6 +17,6 @@ export default {
       return;
     }
     await socket.groupParticipantsUpdate(jid, [target.jid], 'demote');
-    await reply(`⬇️ @${target.number} não é mais administrador.`, { mentions: [target.jid] });
+    await reply(`⬇️ @${target.mentionNumber} não é mais administrador.`, { mentions: [target.mention] });
   }
 };

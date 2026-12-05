@@ -13,6 +13,7 @@ export default {
   description: 'Revela uma imagem, vídeo ou áudio de visualização única',
   commands: ['revelar', 'rvisu', 'open'],
   usage: '{prefix}revelar [responda]',
+  slow: true,
   handle: async ({ message, send }) => {
     let media;
     try {

@@ -1,3 +1,5 @@
+import { mentionJid } from '../../utils/mentions.js';
+
 export default {
   name: 'hidetag',
   description: 'Menciona todos os membros sem exibir a lista de menções',
@@ -12,7 +14,7 @@ export default {
     }
 
     await reply(fullArgs.trim() || '📢 Atenção, pessoal!', {
-      mentions: participants.map(participant => participant.id)
+      mentions: participants.map(participant => mentionJid(participant))
     });
   }
 };

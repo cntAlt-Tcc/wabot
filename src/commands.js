@@ -18,6 +18,7 @@ function toEntry(command, scope, file) {
     scope,
     groupOnly: Boolean(command.groupOnly),
     adminOnly: Boolean(command.adminOnly),
+    slow: Boolean(command.slow),
     handle: command.handle,
     file
   };

@@ -6,8 +6,8 @@ export default {
   commands: ['unwarn', 'removeradvertencia'],
   usage: '{prefix}unwarn [user]',
   groupOnly: true,
-  handle: async ({ reply, message, groupDoc, prefix }) => {
-    const target = resolveTarget({ message });
+  handle: async ({ reply, message, groupMetadata, groupDoc, prefix }) => {
+    const target = resolveTarget({ message, groupMetadata });
     if (!target?.number) {
       await reply(`❌ Marque a pessoa ou responda a uma mensagem dela.\nExemplo: *${prefix}unwarn @membro*`);
       return;
@@ -20,8 +20,8 @@ export default {
       if (count) doc.warnings[target.number] = { count, updatedAt: new Date().toISOString() };
       else if (doc.warnings) delete doc.warnings[target.number];
     });
-    await reply(`✅ Advertência removida de @${target.number}. Total restante: *${count}*.`, {
-      mentions: [target.jid]
+    await reply(`✅ Advertência removida de @${target.mentionNumber}. Total restante: *${count}*.`, {
+      mentions: [target.mention]
     });
   }
 };
