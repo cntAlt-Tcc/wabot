@@ -45,15 +45,27 @@ function isForeignFresh(lock) {
 }
 
 async function writeLock() {
-  const lock = { id, at: Date.now(), pid: process.pid };
+  let lock = { id, at: Date.now(), pid: process.pid };
   // O host de armazenamento estoura o tempo de vez em quando. Uma nova
   // tentativa evita que o heartbeat falhe e outra instância assuma a trava.
   try {
     await storage.writeJsonDocument(FILE, lock);
   } catch (error) {
+    lock = { ...lock, at: Date.now() };
     await new Promise(resolve => setTimeout(resolve, 1_000));
-    await storage.writeJsonDocument(FILE, { ...lock, at: Date.now() });
+    await storage.writeJsonDocument(FILE, lock);
   }
+  return lock;
+}
+
+/**
+ * Só perde a posse para quem gravou DEPOIS de nós. O host de armazenamento
+ * pode devolver uma cópia atrasada (cache) logo após a gravação; comparar
+ * apenas o id fazia o bot recusar a trava para sempre e nunca conectar.
+ */
+export function shouldYieldTo(lock, writtenAt) {
+  if (!lock?.id || lock.id === id) return false;
+  return Number(lock.at || 0) > Number(writtenAt || 0);
 }
 
 function startHeartbeat() {
@@ -101,8 +113,9 @@ export async function claimInstance() {
     return { ok: false, owner: current };
   }
 
+  let written;
   try {
-    await writeLock();
+    written = await writeLock();
   } catch (error) {
     // Sem armazenamento não há como coordenar: segue como instância única.
     logger.warn(`Não foi possível registrar a instância: ${error.message}`);
@@ -110,11 +123,11 @@ export async function claimInstance() {
   }
 
   // Confirma a posse: se a instância antiga ainda estiver viva (e só lenta),
-  // ela reescreve o próprio id e nós saímos antes de abrir o socket. Duas
-  // conexões com a mesma sessão fazem o WhatsApp derrubar as duas.
-  await new Promise(resolve => setTimeout(resolve, 2_000));
+  // ela reescreve o próprio id depois de nós e nós saímos antes de abrir o
+  // socket. Duas conexões com a mesma sessão fazem o WhatsApp derrubar as duas.
+  await new Promise(resolve => setTimeout(resolve, 1_000));
   const confirm = await readLock().catch(() => null);
-  if (confirm && confirm.id && confirm.id !== id) {
+  if (shouldYieldTo(confirm, written.at)) {
     owner = false;
     return { ok: false, owner: confirm };
   }

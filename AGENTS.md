@@ -230,3 +230,12 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - Marca um vídeo → `src/utils/video-sticker.js` (ffmpeg-static) gera webp animado (≤6s, 320px, ≤900KB) e extrai o áudio em m4a.
 - Sobe as duas mídias com `prepareWAMessageMedia` e envia `stickerMessage` com `audioMessage` embutido (patch do encoder, tag 210).
 - Sem ffmpeg/upload, cai para nota de vídeo (`ptv`) com o áudio original.
+
+## Trava de instância: leitura atrasada não tira a posse
+
+- O host de armazenamento pode devolver uma cópia atrasada do `instance.json` logo
+  após a gravação. Comparar só o `id` fazia o bot recusar a própria trava para
+  sempre ("Outra instância ... último sinal há 1102s") e nunca conectar.
+- `shouldYieldTo(lock, writtenAt)` só perde a posse para quem gravou **depois**
+  do nosso write; leitura antiga (ou vazia) mantém a instância.
+- Boot tenta a trava a cada 3s (era 5s).

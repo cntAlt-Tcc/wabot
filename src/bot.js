@@ -13,7 +13,7 @@ let startupPromise;
 let instanceRetryTimer;
 let waitingNotice = false;
 let prepared = false;
-const INSTANCE_RETRY_MS = 5_000;
+const INSTANCE_RETRY_MS = 3_000;
 
 // Duas instâncias conectadas com a mesma sessão se derrubam em loop: quando
 // outra assume a trava, esta encerra o socket em vez de brigar por ele.
