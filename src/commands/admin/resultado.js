@@ -1,18 +1,20 @@
 import { getRoomResult } from '../../utils/cupula.js';
 import { findRoom, updateRoom } from '../../rooms.js';
 import { applyCupulaKey, canUseRooms } from '../../utils/salas-helpers.js';
-import { logResultado, resultado } from '../../utils/salas-messages.js';
+import { logResultado, resultado, roomIdFromText } from '../../utils/salas-messages.js';
 import { sendLog } from '../../utils/salas-log.js';
+import { quotedText } from '../../utils/message.js';
+import { resultIsReady } from '../../utils/salas-result.js';
 
 export default {
   name: 'resultado',
   description: 'Mostra o resultado de uma partida',
   commands: ['resultado', 'result'],
   usage: '{prefix}resultado [sala]',
-  handle: async ({ args, reply, jid, settings, isAdmin, isOwner }) => {
-    const identifier = args[0];
+  handle: async ({ args, message, reply, jid, settings, isAdmin, isOwner }) => {
+    const identifier = args[0] || roomIdFromText(quotedText(message));
     if (!identifier) {
-      await reply('❌ Use *.resultado [sala]* com o ID da sala.');
+      await reply('❌ Use *.resultado [sala]* com o ID da sala ou responda a mensagem da sala.');
       return;
     }
     if (!applyCupulaKey(settings)) {
@@ -42,7 +44,7 @@ export default {
       await reply(`⚠️ Resultado indisponível: ${result?.reason || result?.message || 'a API não liberou o resultado desta sala'}.`);
       return;
     }
-    if (result?.finished !== true) {
+    if (!resultIsReady(result)) {
       await reply('⏳ O resultado ainda está sendo processado. Tente de novo em 30 segundos.');
       return;
     }

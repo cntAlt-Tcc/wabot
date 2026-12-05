@@ -1,13 +1,16 @@
 import { getSocket } from './connection.js';
 import { getRoomPlayers, getRoomResult, getRoomState } from './utils/cupula.js';
 import { listOpenRooms, updateRoom } from './rooms.js';
-import { logJogador, logResultado, novoJogador } from './utils/salas-messages.js';
+import { logJogador, logResultado, novoJogador, resultado } from './utils/salas-messages.js';
+import { resultIsReady } from './utils/salas-result.js';
 import { sendLog } from './utils/salas-log.js';
 import logger from './logger.js';
 
 const POLL_MS = 5_000;
 const STATE_EVERY_TICKS = 6; // ~30s: resultado pode levar de 30 a 90s
 const MAX_LOADOUT_WAITS = 3;
+const RESULT_TRIES = 8;
+const RESULT_RETRY_MS = 15_000;
 const tracked = new Map();
 let timer = null;
 let running = false;
@@ -123,27 +126,61 @@ async function syncState(entry) {
   const nextState = state?.status || state?.state;
   if (!nextState || nextState === room.state) return;
 
-  const saved = await updateRoom(room.roomId, current => ({ ...current, state: nextState })).catch(() => null);
+  // Na largada a API passa a preencher time e slot: guarda os valores novos.
+  const players = nextState === 'started'
+    ? normalizePlayers(await getRoomPlayers(room.sessionId).catch(() => []))
+    : null;
+
+  const saved = await updateRoom(room.roomId, current => ({
+    ...current,
+    state: nextState,
+    ...(players?.length
+      ? { players: { ...(current.players || {}), ...Object.fromEntries(players.map(player => [player.uid, player])) } }
+      : {})
+  })).catch(() => null);
   if (saved) entry.room = saved;
 
   if (nextState === 'closed') {
     untrackRoom(room.roomId);
-    await captureResult(entry.room);
+    // O resultado demora: busca em segundo plano sem travar as outras salas.
+    void captureResult(entry.room);
   }
 }
 
+/**
+ * Fecha a sala com o resultado no grupo de origem. A API pode levar de 30 a 90s
+ * para liberar, então tenta de novo em vez de desistir na primeira consulta.
+ */
 async function captureResult(room) {
   if (room.loggedEvents?.result) return;
-  const result = await getRoomResult(room.sessionId).catch(() => null);
-  if (!result || result.finished !== true) return;
 
-  await updateRoom(room.roomId, current => ({
+  for (let attempt = 1; attempt <= RESULT_TRIES; attempt += 1) {
+    const result = await getRoomResult(room.sessionId).catch(() => null);
+    if (resultIsReady(result)) {
+      await finishRoom(room, result);
+      return;
+    }
+    if (attempt < RESULT_TRIES) await new Promise(resolve => setTimeout(resolve, RESULT_RETRY_MS));
+  }
+  logger.warn(`Sala ${room.roomId}: a API não liberou o resultado em ${RESULT_TRIES} tentativas.`);
+}
+
+async function finishRoom(room, result) {
+  const saved = await updateRoom(room.roomId, current => ({
     ...current,
+    state: 'closed',
     result,
     loggedEvents: { ...(current.loggedEvents || {}), result: true }
-  })).catch(() => {});
+  })).catch(() => null);
+  const finalRoom = saved || room;
 
-  await sendLog(logResultado({ room, result }));
+  const sock = getSocket();
+  if (sock?.user && finalRoom.groupJid) {
+    await sock.sendMessage(finalRoom.groupJid, { text: resultado({ room: finalRoom, result }) }).catch(error => {
+      logger.warn(`Falha ao mandar o resultado da sala ${finalRoom.roomId} no grupo: ${error.message}`);
+    });
+  }
+  await sendLog(logResultado({ room: finalRoom, result }));
 }
 
 async function notifyPlayer(room, player, total) {

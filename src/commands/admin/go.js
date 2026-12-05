@@ -2,18 +2,20 @@ import { getRoomPlayers, getRoomState, startRoom } from '../../utils/cupula.js';
 import { findRoom, stateLabel, updateRoom } from '../../rooms.js';
 import { untrackRoom } from '../../rooms-monitor.js';
 import { applyCupulaKey, canManageRoom } from '../../utils/salas-helpers.js';
-import { logPartida, partidaIniciada } from '../../utils/salas-messages.js';
+import { logPartida, partidaIniciada, roomIdFromText } from '../../utils/salas-messages.js';
 import { sendLog } from '../../utils/salas-log.js';
+import { quotedText } from '../../utils/message.js';
 
 export default {
   name: 'go',
   description: 'Inicia a partida de uma sala',
   commands: ['go', 'iniciarsala'],
   usage: '{prefix}go [sala]',
-  handle: async ({ args, reply, jid, identities, pushName, settings, isAdmin, isOwner }) => {
-    const identifier = args[0];
+  handle: async ({ args, message, reply, jid, identities, pushName, settings, isAdmin, isOwner }) => {
+    // `.go` sozinho marcando "SALA CRIADA"/"NOVO JOGADOR" pega o ID do cartão.
+    const identifier = args[0] || roomIdFromText(quotedText(message));
     if (!identifier) {
-      await reply('❌ Use *.go [sala]* com o ID da sala.');
+      await reply('❌ Use *.go [sala]* com o ID da sala ou responda a mensagem da sala.');
       return;
     }
     if (!applyCupulaKey(settings)) {

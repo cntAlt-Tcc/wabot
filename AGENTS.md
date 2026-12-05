@@ -227,6 +227,19 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - Comandos: `menusalas`, `sala`, `go`, `statussala`, `jogadores`, `kick`, `resultado`, `encerrar` (categoria `Salas` do admin) e `saldosalas`, `ffapikey`, `setlogsalas` (categoria `Salas` do dono).
 - `ffapikey` só funciona no privado do dono e valida a chave em `/api/account` antes de substituir a antiga.
 - Mensagens: `src/utils/salas-messages.js` (caixas `v$ync`); logs: `src/utils/salas-log.js` (falha de log nunca derruba a operação).
+- Placar: `src/utils/salas-result.js` (`unwrapResult` aceita `{data}/{result}` aninhado,
+  `normalizePlayer` cobre os apelidos de campo — `damage_dealt`, `total_wins`,
+  `matches_played`, `team_id`, `slot_id` —, `normalizeResult` resolve MVP por uid/nome
+  ou pelo maior placar isolado e deduz o time vencedor por `winner_team` ou pelas
+  linhas com `result: win`/`placement: 1`). `resultIsReady` decide se já dá para mostrar.
+- Estatística ausente fica `null` e a linha **não aparece**: mostrar `Dano: 0` quando a
+  API não manda nada parecia bug.
+- Time/slot vêm 0 enquanto a partida não começa; o cartão mostra `Aguardando` e o
+  monitor regrava os jogadores quando o estado vira `started`.
+- Fim de sala: o monitor desmarca a sala, busca o resultado em segundo plano
+  (`RESULT_TRIES` 8 × 15s) e **posta o placar no grupo de origem**, além do log.
+- `.go` e `.resultado` aceitam o ID por argumento **ou** pela mensagem marcada
+  (`roomIdFromText` lê `ID:`/`Sala:` do cartão SALA CRIADA / NOVO JOGADOR).
 
 ## figu (foto, vídeo e áudio)
 
