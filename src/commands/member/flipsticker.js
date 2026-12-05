@@ -5,6 +5,7 @@ export default {
   description: 'Espelha uma imagem ou figurinha e envia como figurinha',
   commands: ['flipsticker', 'figu_flip'],
   usage: '{prefix}figu_flip [imagem]',
+  slow: true,
   handle: async ({ message, send }) => {
     const { buffer } = await downloadMediaFromMessage(message, ['image', 'sticker']);
     const sticker = await createFlippedSticker(buffer);

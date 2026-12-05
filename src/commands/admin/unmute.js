@@ -6,13 +6,13 @@ export default {
   commands: ['unmute', 'desmutar'],
   usage: '{prefix}unmute [user]',
   groupOnly: true,
-  handle: async ({ reply, groupDoc, message, prefix }) => {
-    const target = resolveTarget({ message });
+  handle: async ({ reply, groupDoc, message, groupMetadata, prefix }) => {
+    const target = resolveTarget({ message, groupMetadata });
     if (!target) {
       await reply(`❌ Marque a pessoa ou responda a mensagem dela.\nExemplo: *${prefix}unmute @membro*`);
       return;
     }
     await groupDoc.update(doc => { delete doc.muted[target.number]; });
-    await reply(`🔊 @${target.number} pode falar novamente.`, { mentions: [target.jid] });
+    await reply(`🔊 @${target.mentionNumber} pode falar novamente.`, { mentions: [target.mention] });
   }
 };

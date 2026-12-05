@@ -1,6 +1,5 @@
-function number(jid) {
-  return String(jid || '').split('@')[0].split(':')[0];
-}
+import { mentionOf, participantJids } from '../../utils/mentions.js';
+import { jidNumber } from '../../utils/jid.js';
 
 export default {
   name: 'sorteio',
@@ -9,23 +8,25 @@ export default {
   usage: '{prefix}sorteio [tema]',
   groupOnly: true,
   handle: async ({ reply, fullArgs, groupMetadata, socket }) => {
-    const botNumber = number(socket.user?.id);
-    const participants = (groupMetadata?.participants || [])
-      .map(participant => participant.id)
-      .filter(jid => jid && number(jid) !== botNumber);
+    const botNumbers = new Set([socket.user?.id, socket.user?.lid].filter(Boolean).map(jidNumber));
+    const participants = (groupMetadata?.participants || []).filter(participant =>
+      participantJids(participant).length &&
+      !participantJids(participant).some(jid => botNumbers.has(jidNumber(jid)))
+    );
     if (!participants.length) {
       await reply('❌ Não encontrei membros para sortear.');
       return;
     }
 
     const winner = participants[Math.floor(Math.random() * participants.length)];
+    const target = mentionOf(groupMetadata, winner.id || winner);
     const theme = fullArgs.trim();
 
     await reply([
       '🎲 *SORTEIO*',
       ...(theme ? [`📌 Tema: ${theme}`] : []),
       '',
-      `🏆 Vencedor: @${number(winner)}`
-    ].join('\n'), { mentions: [winner] });
+      `🏆 Vencedor: ${target.text}`
+    ].join('\n'), { mentions: [target.jid] });
   }
 };

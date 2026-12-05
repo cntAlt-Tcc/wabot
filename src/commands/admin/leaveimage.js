@@ -7,6 +7,7 @@ export default {
   commands: ['fotosaiu', 'fotosaida', 'exitimg'],
   usage: '{prefix}fotosaiu [imagem]',
   groupOnly: true,
+  slow: true,
   handle: async ({ message, reply, args, jid, isAdmin, isOwner }) => {
     if (!isAdmin && !isOwner) {
       await reply('❌ Somente administradores do grupo podem configurar essa imagem.');

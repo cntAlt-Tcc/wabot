@@ -44,9 +44,10 @@ async function safeReact(context, emoji) {
  * Executa o comando cujo alias foi digitado. Devolve `null` quando a mensagem
  * não é um comando, para o chamador seguir com os outros middlewares.
  *
- * Cada comando reage à mensagem: ⏱️ ao começar, ✅ quando termina e ⚠️ quando
- * falha (ou quando falta permissão). O WhatsApp troca a reação anterior, então
- * o usuário vê o relógio virar check.
+ * Comandos marcados com `slow: true` (figurinha, mídia, ffmpeg) reagem à
+ * mensagem: ⏱️ ao começar, ✅ quando termina e ⚠️ quando falha (ou quando falta
+ * permissão). O WhatsApp troca a reação anterior, então o usuário vê o relógio
+ * virar check. Comando rápido não reage — seria só ruído.
  */
 export async function dispatchCommand({ text, registry, context, logger }) {
   const parsed = parseCommand(text, context.prefix);
@@ -55,12 +56,13 @@ export async function dispatchCommand({ text, registry, context, logger }) {
   const entry = registry.byAlias.get(parsed.alias);
   if (!entry) return null;
 
-  await safeReact(context, '⏱️');
+  const slow = Boolean(entry.slow);
+  if (slow) await safeReact(context, '⏱️');
 
   const permission = checkPermission(entry, context);
   if (!permission.allowed) {
     await context.reply(`⚠️ ${permission.reason}`);
-    await safeReact(context, '⚠️');
+    if (slow) await safeReact(context, '⚠️');
     return { command: entry.name, allowed: false };
   }
 
@@ -72,12 +74,21 @@ export async function dispatchCommand({ text, registry, context, logger }) {
       commandAlias: parsed.alias,
       commandName: entry.name
     });
-    await safeReact(context, '✅');
-    return { command: entry.name, allowed: true };
+    if (slow) {
+      // O handler avisa pelo `context.fail()`/`warn()` quando respondeu com erro
+      // sem lançar exceção (ex.: ".figu" sem mídia na mensagem).
+      const reaction = context.result?.failed ? '❌' : context.result?.warning ? '⚠️' : '✅';
+      await safeReact(context, reaction);
+    }
+    return {
+      command: entry.name,
+      allowed: true,
+      failed: Boolean(context.result?.failed)
+    };
   } catch (error) {
     logger.error(`Falha no comando ${entry.name}: ${error.message}`);
     await context.reply(`❌ Erro ao executar *${entry.name}*: ${error.message}`);
-    await safeReact(context, '⚠️');
+    if (slow) await safeReact(context, '⚠️');
     return { command: entry.name, allowed: true, error };
   }
 }

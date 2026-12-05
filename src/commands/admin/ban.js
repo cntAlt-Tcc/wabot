@@ -7,7 +7,7 @@ export default {
   usage: '{prefix}ban [user]',
   groupOnly: true,
   handle: async ({ reply, message, socket, jid, prefix, isBotAdmin, groupMetadata }) => {
-    const target = resolveTarget({ message });
+    const target = resolveTarget({ message, groupMetadata });
     if (!target) {
       await reply(`❌ Marque a pessoa ou responda a mensagem dela.\nExemplo: *${prefix}ban @membro*`);
       return;
@@ -26,6 +26,6 @@ export default {
       return;
     }
     await socket.groupParticipantsUpdate(jid, [target.jid], 'remove');
-    await reply(`🚪 @${target.number} foi removido do grupo.`, { mentions: [target.jid] });
+    await reply(`🚪 @${target.mentionNumber} foi removido do grupo.`, { mentions: [target.mention] });
   }
 };

@@ -340,13 +340,38 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - Buffer é volátil de propósito: o Render não tem disco, e a API de storage não é
   usada para isso (só settings/imagens/sessão).
 
-## Reação automática nos comandos
+## Reação automática em comando demorado
 
-- `dispatchCommand` (`src/dispatch.js`) reage à mensagem do comando: **⏱️** antes
-  de executar, **✅** quando o handler termina e **⚠️** quando ele lança erro ou
-  quando falta permissão. Vale para todos os comandos, porque o dispatch é o único
-  caminho de execução.
+- Só comando com `slow: true` no módulo reage: **⏱️** antes de executar e, no fim,
+  **✅** deu certo, **❌** não conseguiu entregar e **⚠️** exceção, falta de
+  permissão ou entrega parcial. Comando rápido (`.menu`, `.ping`) não reage nada —
+  reação em tudo virava ruído. A flag chega ao registry em `toEntry()`
+  (`src/commands.js`).
+- Quem responde erro **sem lançar exceção** (ex.: `.figu` sem mídia) precisa usar
+  `context.fail(texto)`; entrega parcial usa `context.warn(texto)`. O `buildContext`
+  guarda isso em `context.result` e o dispatch escolhe a reação final. `reply`
+  puro continua valendo como sucesso.
+- Demorados hoje: `figu`, `figu-semsom`, `flipsticker`, `smeme`, `toimage`,
+  `revelar`, `setgrouppic`, `welcomeimage`, `leaveimage`, `fotomenu` (todos
+  convertem, baixam ou sobem mídia). Comando novo de mídia deve nascer com
+  `slow: true`.
 - O WhatsApp mantém uma reação por pessoa/mensagem, então o ⏱️ é trocado pelo
   ✅/⚠️ sem precisar remover.
 - `safeReact()` engole falha de reação (mensagem apagada, chat restrito): enfeite
   nunca derruba comando. `context.react` vem do `buildContext` em `handler.js`.
+
+## Menções em grupo com LID (o `@46734310932510` na tela)
+
+- No Baileys v7 o participante vem como `id: '...@lid'` e o telefone em
+  `phoneNumber`. Mandar o LID em `mentionedJid` faz o WhatsApp mostrar o número
+  interno sem destaque.
+- `src/utils/mentions.js`: `mentionJid()` prefere o telefone (cai no LID quando
+  não existe), `findGroupParticipant()` acha pelos dois lados e `mentionOf()`
+  devolve `{ jid, number, text: '@numero' }`.
+- `resolveTarget()` passou a devolver `mention`/`mentionNumber`: `jid` continua
+  sendo o identificador cru (o que vai em `groupParticipantsUpdate`) e `mention`
+  é o que aparece no texto. `resolveSender()` expõe o mesmo par para o autor da
+  mensagem.
+- Comandos corrigidos: `sorteio`, `tagall`, `hidetag`, `warns`, `warn`, `unwarn`,
+  `ban`, `promote`, `demote`, `mute`, `unmute`, `perfil`, as boas-vindas/saída e o
+  aviso de mensagem apagada (antidelete).

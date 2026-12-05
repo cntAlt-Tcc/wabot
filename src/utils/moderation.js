@@ -15,7 +15,7 @@ export function hasMedia(message) {
  * áudio e documento). Texto puro continua indo junto com o aviso.
  */
 export function deletedPlan(original) {
-  const header = ['🚫 *MENSAGEM APAGADA*', `👤 Autor: @${original.number}`];
+  const header = ['🚫 *MENSAGEM APAGADA*', `👤 Autor: @${original.mentionNumber || original.number}`];
   if (hasMedia(original.message)) {
     return { text: header.join('\n'), forward: { key: original.key, message: original.message } };
   }

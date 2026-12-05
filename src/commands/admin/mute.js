@@ -6,13 +6,13 @@ export default {
   commands: ['mute', 'mutar'],
   usage: '{prefix}mute [user]',
   groupOnly: true,
-  handle: async ({ reply, groupDoc, message, prefix }) => {
-    const target = resolveTarget({ message });
+  handle: async ({ reply, groupDoc, message, groupMetadata, prefix }) => {
+    const target = resolveTarget({ message, groupMetadata });
     if (!target) {
       await reply(`❌ Marque a pessoa ou responda a mensagem dela.\nExemplo: *${prefix}mute @membro*`);
       return;
     }
     await groupDoc.update(doc => { doc.muted[target.number] = true; });
-    await reply(`🔇 @${target.number} foi silenciado.`, { mentions: [target.jid] });
+    await reply(`🔇 @${target.mentionNumber} foi silenciado.`, { mentions: [target.mention] });
   }
 };

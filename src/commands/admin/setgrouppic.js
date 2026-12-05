@@ -6,6 +6,7 @@ export default {
   commands: ['setgrouppic', 'fotogrupo', 'foto_grupo'],
   usage: '{prefix}setgrouppic [imagem]',
   groupOnly: true,
+  slow: true,
   handle: async ({ message, reply, socket, jid, isBotAdmin }) => {
     if (!isBotAdmin) {
       await reply('❌ Preciso ser administrador para alterar a foto do grupo.');

@@ -6,19 +6,22 @@ export default {
   commands: ['warns', 'advertencias'],
   usage: '{prefix}warns [user]',
   groupOnly: true,
-  handle: async ({ reply, message, groupDoc, sender }) => {
-    const target = resolveTarget({ message });
-    const number = target?.number || sender.number;
-    if (!number) {
+  handle: async ({ reply, message, groupMetadata, groupDoc, sender }) => {
+    const target = resolveTarget({ message, groupMetadata }) || sender;
+    // A contagem fica na chave do identificador cru; o texto mostra o telefone.
+    const key = target?.number;
+    if (!key) {
       await reply('❌ Não consegui identificar o membro.');
       return;
     }
 
     const doc = await groupDoc.read();
-    const value = doc.warnings?.[number];
+    const value = doc.warnings?.[key];
     const count = typeof value === 'number' ? value : value?.count || 0;
-    const jid = target?.jid || sender.jid;
-    const mentions = jid ? [jid] : [];
-    await reply(`⚠️ @${number} tem *${count}* advertência(s) neste grupo.`, { mentions });
+    const mention = target.mention || target.jid;
+    const number = target.mentionNumber || key;
+    await reply(`⚠️ @${number} tem *${count}* advertência(s) neste grupo.`, {
+      mentions: mention ? [mention] : []
+    });
   }
 };

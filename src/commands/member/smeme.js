@@ -5,10 +5,11 @@ export default {
   description: 'Adiciona legendas a uma imagem para criar um meme',
   commands: ['smeme', 'meme'],
   usage: '{prefix}smeme [texto]',
-  handle: async ({ message, fullArgs, prefix, reply, send }) => {
+  slow: true,
+  handle: async ({ message, fullArgs, prefix, reply, fail = reply, send }) => {
     const [topText = '', bottomText = ''] = fullArgs.split('|').map(text => text.trim());
     if ((!topText && !bottomText) || topText.length > 80 || bottomText.length > 80) {
-      await reply(`❌ Informe uma ou duas legendas de até 80 caracteres.\nExemplo: *${prefix}smeme EU | QUANDO CHEGA SEXTA*`);
+      await fail(`❌ Informe uma ou duas legendas de até 80 caracteres.\nExemplo: *${prefix}smeme EU | QUANDO CHEGA SEXTA*`);
       return;
     }
     const { buffer } = await downloadMediaFromMessage(message, ['image']);

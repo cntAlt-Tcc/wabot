@@ -25,12 +25,13 @@ function registryWith(entries) {
   return { list: entries, byAlias, byName: new Map(entries.map(entry => [entry.name, entry])) };
 }
 
-const entry = (name, scope, handler = async () => {}) => ({
+const entry = (name, scope, handler = async () => {}, extra = {}) => ({
   name,
   aliases: [name],
   scope,
   description: '',
-  handle: handler
+  handle: handler,
+  ...extra
 });
 
 test('parseCommand separa alias e argumentos', () => {
@@ -122,11 +123,23 @@ test('erro no handler vira resposta amigável', async () => {
 
 function reactingContext() {
   const reactions = [];
-  const ctx = context({ react: async emoji => { reactions.push(emoji); } });
+  const ctx = context({ react: async emoji => { reactions.push(emoji); }, result: { failed: false, warning: false } });
   return { ctx, reactions };
 }
 
-test('comando que dá certo reage ⏱️ e depois ✅', async () => {
+test('comando demorado reage ⏱️ e depois ✅', async () => {
+  const { ctx, reactions } = reactingContext();
+  await dispatchCommand({
+    text: '/figu',
+    registry: registryWith([entry('figu', 'member', async () => {}, { slow: true })]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '✅']);
+});
+
+test('comando rápido não reage nada', async () => {
   const { ctx, reactions } = reactingContext();
   await dispatchCommand({
     text: '/menu',
@@ -135,10 +148,36 @@ test('comando que dá certo reage ⏱️ e depois ✅', async () => {
     logger: silentLogger
   });
 
-  assert.deepEqual(reactions, ['⏱️', '✅']);
+  assert.deepEqual(reactions, []);
 });
 
-test('comando que quebra troca a reação por ⚠️', async () => {
+test('comando demorado que quebra troca a reação por ⚠️', async () => {
+  const { ctx, reactions } = reactingContext();
+  await dispatchCommand({
+    text: '/figu',
+    registry: registryWith([
+      entry('figu', 'member', async () => { throw new Error('deu ruim'); }, { slow: true })
+    ]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '⚠️']);
+});
+
+test('comando demorado sem permissão também reage ⚠️', async () => {
+  const { ctx, reactions } = reactingContext();
+  await dispatchCommand({
+    text: '/restart',
+    registry: registryWith([entry('restart', 'owner', async () => {}, { slow: true })]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '⚠️']);
+});
+
+test('comando rápido que quebra não reage', async () => {
   const { ctx, reactions } = reactingContext();
   await dispatchCommand({
     text: '/quebra',
@@ -147,19 +186,7 @@ test('comando que quebra troca a reação por ⚠️', async () => {
     logger: silentLogger
   });
 
-  assert.deepEqual(reactions, ['⏱️', '⚠️']);
-});
-
-test('comando sem permissão também reage ⚠️', async () => {
-  const { ctx, reactions } = reactingContext();
-  await dispatchCommand({
-    text: '/restart',
-    registry: registryWith([entry('restart', 'owner')]),
-    context: ctx,
-    logger: silentLogger
-  });
-
-  assert.deepEqual(reactions, ['⏱️', '⚠️']);
+  assert.deepEqual(reactions, []);
 });
 
 test('mensagem que não é comando não reage', async () => {
@@ -179,12 +206,60 @@ test('falha ao reagir não impede o comando de rodar', async () => {
   let executed = false;
   const ctx = context({ react: async () => { throw new Error('sem reação'); } });
   const result = await dispatchCommand({
-    text: '/ping',
-    registry: registryWith([entry('ping', 'member', async () => { executed = true; })]),
+    text: '/figu',
+    registry: registryWith([entry('figu', 'member', async () => { executed = true; }, { slow: true })]),
     context: ctx,
     logger: silentLogger
   });
 
   assert.equal(executed, true);
   assert.equal(result.allowed, true);
+});
+
+test('comando demorado que responde com fail() reage ❌', async () => {
+  const { ctx, reactions } = reactingContext();
+  ctx.fail = async message => { ctx.result.failed = true; await ctx.reply(message); };
+
+  await dispatchCommand({
+    text: '/figu',
+    registry: registryWith([
+      entry('figu', 'member', async context => { await context.fail('❌ Não achei mídia.'); }, { slow: true })
+    ]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '❌']);
+});
+
+test('comando demorado que responde com warn() reage ⚠️', async () => {
+  const { ctx, reactions } = reactingContext();
+  ctx.warn = async message => { ctx.result.warning = true; await ctx.reply(message); };
+
+  await dispatchCommand({
+    text: '/figu',
+    registry: registryWith([
+      entry('figu', 'member', async context => { await context.warn('⚠️ saiu pela metade'); }, { slow: true })
+    ]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, ['⏱️', '⚠️']);
+});
+
+test('fail() em comando rápido não reage nada', async () => {
+  const { ctx, reactions } = reactingContext();
+  ctx.fail = async message => { ctx.result.failed = true; await ctx.reply(message); };
+
+  await dispatchCommand({
+    text: '/menu',
+    registry: registryWith([
+      entry('menu', 'member', async context => { await context.fail('❌ deu ruim'); })
+    ]),
+    context: ctx,
+    logger: silentLogger
+  });
+
+  assert.deepEqual(reactions, []);
 });
