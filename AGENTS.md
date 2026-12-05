@@ -227,9 +227,20 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 
 ## figucomaudio (vídeo + áudio)
 
-- Marca um vídeo → `src/utils/video-sticker.js` (ffmpeg-static) gera webp animado (≤6s, 320px, ≤900KB) e extrai o áudio em m4a.
-- Sobe as duas mídias com `prepareWAMessageMedia` e envia `stickerMessage` com `audioMessage` embutido (patch do encoder, tag 210).
-- Sem ffmpeg/upload, cai para nota de vídeo (`ptv`) com o áudio original.
+- A mídia é procurada **na própria mensagem** (vídeo com o comando na legenda, nota
+  de vídeo, vídeo enviado como documento, áudio) e também na mensagem marcada.
+  Antes só a marcada funcionava: quem mandava o vídeo com `.figuaudio` na legenda
+  recebia "marque um vídeo".
+- Alias: `figucomaudio`, `figuaudio`, `figcomaudio`, `figcomsom`, `figurinhaaudio`,
+  `audiosticker`, `figurinhasom`, `stickercomaudio`, `somaudio`, `sa`, `sts`.
+- `src/utils/video-sticker.js` resolve o ffmpeg em `FFMPEG_PATH` → `ffmpeg-static` →
+  `PATH` → `/usr/bin` → `/usr/local/bin` e expõe `ffmpegInfo()` (usado no
+  diagnóstico do painel). Se o binário não existir, o erro diz isso em vez de
+  estourar um ENOENT genérico.
+- Sobe webp animado + ogg/opus com `prepareWAMessageMedia` e envia o payload nativo
+  (patch do encoder).
+- Se o envio nativo falhar, manda figurinha e áudio **separados** e avisa o motivo
+  no chat — o usuário nunca fica sem resposta.
 
 ## Trava de instância: leitura atrasada não tira a posse
 
@@ -285,3 +296,21 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
   compartilhada em 401/403; instância sem a trava apenas encerra a conexão.
 - 440 (conexão substituída) sem a trava: para de reconectar em vez de brigar.
 
+
+## Painel (/painel)
+
+- Uma chamada só alimenta a tela: `GET /api/overview` devolve status (+ série
+  `hourly` de 12h), configurações, imagens, `owners`, `groups` e `diagnostics`.
+  `/api/status` continua existindo para os testes e integrações antigas.
+- `src/web/overview.js`: donos saem das settings (o primeiro é o principal); grupos
+  vêm de `groupFetchAllParticipating()` com cache de 60s (`?groups=1` força) e
+  informam membros, admins, se o bot é admin e a idade do grupo; o diagnóstico traz
+  node, memória, ffmpeg, comandos carregados, sessão, trava de instância e storage.
+- Ferramentas: `POST /api/tools/restart` (reinicia sem perder a sessão),
+  `/api/tools/reload` (relê os comandos do disco com cache-busting),
+  `/api/tools/groups/refresh`, `/api/tools/groups/leave` e o teste de storage.
+- Visual: sidebar fixa (colapsável no desktop, drawer no mobile), KPI cards,
+  gráfico de mensagens por hora, tabelas de donos/grupos e logs ao vivo. O
+  `panel.js` é tolerante a ids ausentes (`applyStatus` envolve tudo em try/catch)
+  e `test/panel-script.test.js` roda o arquivo num DOM falso para pegar
+  `ReferenceError`/`TypeError` antes do navegador.

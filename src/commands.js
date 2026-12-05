@@ -62,7 +62,10 @@ export async function loadCommands(dir = defaultDir) {
   const loaded = await Promise.all(jobs.map(async ({ scope, file }) => {
     const fullPath = path.join(dir, scope, file);
     try {
-      const module = await import(pathToFileURL(fullPath).href);
+      // O sufixo só existe depois de um reload: sem ele o Node devolve o
+      // módulo já importado e recarregar não mudaria nada.
+      const suffix = reloadCounter ? `?r=${reloadCounter}` : '';
+      const module = await import(`${pathToFileURL(fullPath).href}${suffix}`);
       const command = module.default;
       if (!command?.name || typeof command.handle !== 'function') {
         throw new Error('export default precisa ter { name, handle }');
@@ -100,11 +103,19 @@ export async function loadCommands(dir = defaultDir) {
 }
 
 let registryPromise;
+let reloadCounter = 0;
 
 /** Registro memoizado e compartilhado: aquece no boot e não recarrega por mensagem. */
 export function getRegistry(dir = defaultDir) {
   if (!registryPromise) registryPromise = loadCommands(dir);
   return registryPromise;
+}
+
+/** Recarrega os comandos do disco (usado pela ferramenta do painel). */
+export async function reloadRegistry(dir = defaultDir) {
+  registryPromise = undefined;
+  reloadCounter += 1;
+  return getRegistry(dir);
 }
 
 export function commandsByScope(registry) {

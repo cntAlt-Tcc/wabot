@@ -157,4 +157,15 @@ export function isInstanceOwner() {
   return owner;
 }
 
-export default { claimInstance, releaseInstance, isInstanceOwner, onOwnershipLost };
+/** Identificação da instância atual (usada no diagnóstico do painel). */
+export function instanceInfo() {
+  return {
+    id,
+    owner,
+    heartbeatMs: HEARTBEAT_MS,
+    staleMs: STALE_MS,
+    heartbeatRunning: Boolean(timer)
+  };
+}
+
+export default { claimInstance, releaseInstance, isInstanceOwner, onOwnershipLost, instanceInfo };

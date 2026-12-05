@@ -1,6 +1,11 @@
-import { generateMessageID, generateMessageIDV2, prepareWAMessageMedia, proto } from 'baileys';
-import { contextInfo } from '../../utils/message.js';
-import { downloadMediaFromMessage } from '../../utils/media.js';
+import {
+  downloadContentFromMessage,
+  generateMessageID,
+  generateMessageIDV2,
+  prepareWAMessageMedia,
+  proto
+} from 'baileys';
+import { contextInfo, unwrap } from '../../utils/message.js';
 import { OPUS_MIME, mediaDuration, toOpusOgg, toStickerWebp } from '../../utils/video-sticker.js';
 import logger from '../../logger.js';
 
@@ -85,93 +90,153 @@ export function patchProto() {
   };
 }
 
-function pickMedia(message, type) {
-  const current = message?.message?.[`${type}Message`];
-  if (current) return current;
-  return contextInfo(message)?.quotedMessage?.[`${type}Message`] || null;
+/**
+ * Acha a mídia na mensagem atual (vídeo com o comando na legenda, nota de voz,
+ * vídeo avulso) ou na mensagem marcada. Sem o primeiro caso o comando só
+ * funcionava respondendo a um vídeo.
+ */
+export function pickMedia(message) {
+  const candidates = [unwrap(message)];
+  const quoted = contextInfo(message)?.quotedMessage;
+  if (quoted) candidates.push(unwrap({ message: quoted }));
+
+  for (const content of candidates) {
+    if (!content) continue;
+    if (content.videoMessage) return { type: 'video', media: content.videoMessage };
+    if (content.ptvMessage) return { type: 'video', media: content.ptvMessage };
+    if (content.gifMessage) return { type: 'video', media: content.gifMessage };
+    if (content.documentMessage && /^video\//i.test(content.documentMessage.mimetype || '')) {
+      return { type: 'document', media: content.documentMessage };
+    }
+    if (content.audioMessage) return { type: 'audio', media: content.audioMessage };
+  }
+  return null;
 }
 
-async function sendAudioSticker(socket, jid, stickerMessage, audioMessage) {
+async function downloadMedia({ type, media }) {
+  const stream = await downloadContentFromMessage(media, type);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of stream) {
+    size += chunk.length;
+    if (size > MAX_VIDEO_BYTES) {
+      throw new Error(`a mídia deve ter no máximo ${Math.round(MAX_VIDEO_BYTES / (1024 * 1024))} MB`);
+    }
+    chunks.push(chunk);
+  }
+  if (!size) throw new Error('não foi possível baixar a mídia');
+  return Buffer.concat(chunks);
+}
+
+async function sendNative(socket, jid, webp, ogg, seconds, animated) {
+  if (typeof socket?.relayMessage !== 'function' || typeof socket?.waUploadToServer !== 'function') {
+    throw new Error('socket sem relayMessage/upload (bot não está conectado)');
+  }
   patchProto();
+
+  const upload = { upload: socket.waUploadToServer };
+  const [stickerUpload, audioUpload] = await Promise.all([
+    prepareWAMessageMedia({ sticker: webp }, upload),
+    prepareWAMessageMedia({ audio: ogg, mimetype: OPUS_MIME, ptt: false, seconds }, upload)
+  ]);
+
+  const stickerMessage = stickerUpload?.stickerMessage;
+  const audioMessage = audioUpload?.audioMessage;
+  if (!stickerMessage || !audioMessage) throw new Error('upload não devolveu figurinha/áudio');
+
+  stickerMessage.isAnimated = Boolean(animated);
+  stickerMessage.width = stickerMessage.width || 512;
+  stickerMessage.height = stickerMessage.height || 512;
+  audioMessage.seconds = seconds;
+  audioMessage.ptt = false;
+
   const bytes = buildAudioStickerBytes(stickerMessage, audioMessage);
   const newId = generateMessageIDV2 || generateMessageID;
   const messageId = socket.user?.id ? newId(socket.user.id) : newId();
+
   await socket.relayMessage(jid, { __crudo: bytes, audioStickerMessage: {} }, { messageId });
   return bytes.length;
+}
+
+async function sendSplit(socket, jid, webp, ogg) {
+  await socket.sendMessage(jid, { sticker: webp });
+  await socket.sendMessage(jid, { audio: ogg, mimetype: OPUS_MIME, ptt: false });
 }
 
 export default {
   name: 'figucomaudio',
   description: 'Cria uma figurinha com o vídeo e o som do vídeo marcado',
-  commands: ['figucomaudio', 'audiosticker', 'figurinhasom', 'stickercomaudio', 'somaudio', 'sa', 'sts'],
-  usage: '{prefix}figucomaudio (marcando um vídeo ou áudio)',
+  commands: [
+    'figucomaudio',
+    'figuaudio',
+    'figcomaudio',
+    'figcomsom',
+    'figurinhaaudio',
+    'audiosticker',
+    'figurinhasom',
+    'stickercomaudio',
+    'somaudio',
+    'sa',
+    'sts'
+  ],
+  usage: '{prefix}figucomaudio (com um vídeo na legenda ou marcando um vídeo/áudio)',
   handle: async ({ socket, message, jid, reply }) => {
-    const video = pickMedia(message, 'video');
-    const audio = pickMedia(message, 'audio');
+    const found = pickMedia(message);
 
-    if (!video && !audio) {
-      await reply('❌ Marque um *vídeo* (a figurinha sai com o vídeo e o áudio dele) ou um áudio.');
-      return;
-    }
-
-    const upload = { upload: socket.waUploadToServer };
-
-    if (audio && !video) {
-      try {
-        const { buffer } = await downloadMediaFromMessage(message, ['audio'], { maxBytes: MAX_VIDEO_BYTES });
-        const ogg = await toOpusOgg(buffer, 'ogg');
-        const seconds = await mediaDuration(buffer, 'ogg');
-        const stickerMessage = { ...AUDIO_STICKER };
-        const uploaded = await prepareWAMessageMedia(
-          { audio: ogg, mimetype: OPUS_MIME, ptt: false, seconds },
-          upload
-        );
-        const audioMessage = { ...uploaded.audioMessage, seconds, ptt: false };
-        await sendAudioSticker(socket, jid, stickerMessage, audioMessage);
-      } catch (error) {
-        logger.error(`figucomaudio (áudio): ${error.message}`);
-        await reply(`❌ Não foi possível enviar a figurinha com áudio: ${error.message}`);
-      }
+    if (!found) {
+      await reply(
+        '❌ Não achei vídeo nem áudio. Mande o vídeo com o comando na legenda ou marque um vídeo/áudio.'
+      );
       return;
     }
 
     let buffer;
     try {
-      ({ buffer } = await downloadMediaFromMessage(message, ['video'], { maxBytes: MAX_VIDEO_BYTES }));
+      buffer = await downloadMedia(found);
+      logger.info(`figucomaudio: mídia baixada (${found.type}, ${Math.round(buffer.length / 1024)} KB)`);
     } catch (error) {
-      await reply(`❌ Não foi possível baixar o vídeo: ${error.message}`);
+      await reply(`❌ Não foi possível baixar a mídia: ${error.message}`);
+      return;
+    }
+
+    if (found.type === 'audio') {
+      try {
+        const ogg = await toOpusOgg(buffer, 'ogg');
+        const seconds = await mediaDuration(buffer, 'ogg');
+        const size = await sendNative(socket, jid, null, ogg, seconds, false);
+        logger.info(`figucomaudio: áudio com figurinha fixa (${Math.round(size / 1024)} KB, ${seconds}s)`);
+      } catch (error) {
+        logger.warn(`figucomaudio (áudio): ${error.message}`);
+        await reply(`❌ Não foi possível enviar a figurinha com áudio: ${error.message}`);
+      }
+      return;
+    }
+
+    let webp;
+    let ogg;
+    let seconds;
+    try {
+      webp = await toStickerWebp(buffer, { animated: true });
+      logger.info(`figucomaudio: webp ${Math.round(webp.length / 1024)} KB`);
+      ogg = await toOpusOgg(buffer);
+      logger.info(`figucomaudio: ogg ${Math.round(ogg.length / 1024)} KB`);
+      seconds = await mediaDuration(buffer);
+    } catch (error) {
+      logger.warn(`figucomaudio: conversão falhou (${error.message})`);
+      await reply(`❌ Não consegui converter o vídeo: ${error.message}`);
       return;
     }
 
     try {
-      const webp = await toStickerWebp(buffer, { animated: true });
-      const ogg = await toOpusOgg(buffer);
-      const seconds = await mediaDuration(buffer);
-
-      const [stickerUpload, audioUpload] = await Promise.all([
-        prepareWAMessageMedia({ sticker: webp }, upload),
-        prepareWAMessageMedia({ audio: ogg, mimetype: OPUS_MIME, ptt: false, seconds }, upload)
-      ]);
-
-      const stickerMessage = {
-        ...stickerUpload.stickerMessage,
-        width: stickerUpload.stickerMessage?.width || 512,
-        height: stickerUpload.stickerMessage?.height || 512,
-        isAnimated: true,
-        isAvatar: false,
-        isAiSticker: false,
-        isLottie: false
-      };
-      const audioMessage = { ...audioUpload.audioMessage, seconds, ptt: false };
-
-      const size = await sendAudioSticker(socket, jid, stickerMessage, audioMessage);
+      const size = await sendNative(socket, jid, webp, ogg, seconds, true);
       logger.info(`figucomaudio: figurinha com som enviada (${Math.round(size / 1024)} KB, ${seconds}s)`);
     } catch (error) {
-      // Sem ffmpeg/upload a figurinha não sai; a nota de vídeo mantém o áudio.
-      logger.warn(`figucomaudio: falhou (${error.message}). Enviando nota de vídeo.`);
+      // O envio nativo é o único que junta som e figurinha; se ele não passar,
+      // a figurinha e o áudio vão separados para o usuário não ficar sem nada.
+      logger.warn(`figucomaudio: envio nativo falhou (${error.message}); enviando separado`);
       try {
-        await socket.sendMessage(jid, { video: buffer, ptv: true, mimetype: 'video/mp4' });
-        await reply('⚠️ Não consegui montar a figurinha animada, então enviei o vídeo com áudio.');
+        await sendSplit(socket, jid, webp, ogg);
+        await reply(`⚠️ O WhatsApp recusou a figurinha com som (${error.message}), então enviei a figurinha e o áudio separados.`);
       } catch (fallbackError) {
         await reply(`❌ Não foi possível enviar: ${fallbackError.message}`);
       }

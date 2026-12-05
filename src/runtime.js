@@ -67,12 +67,50 @@ function setMe(me) {
   runtime.me = me;
 }
 
+// Série horária usada pelo gráfico do painel: só as últimas 12 horas.
+const HOURLY_WINDOW = 12;
+const hourly = new Map();
+
+function hourKey(at = Date.now()) {
+  return Math.floor(at / 3_600_000);
+}
+
+function bumpHourly(direction, at = Date.now()) {
+  const key = hourKey(at);
+  const bucket = hourly.get(key) || { in: 0, out: 0 };
+  bucket[direction === 'in' ? 'in' : 'out'] += 1;
+  hourly.set(key, bucket);
+  const oldest = key - HOURLY_WINDOW;
+  for (const stored of hourly.keys()) {
+    if (stored < oldest) hourly.delete(stored);
+  }
+}
+
+function hourlySeries() {
+  const now = hourKey();
+  const series = [];
+  for (let offset = HOURLY_WINDOW - 1; offset >= 0; offset -= 1) {
+    const key = now - offset;
+    const bucket = hourly.get(key) || { in: 0, out: 0 };
+    const date = new Date(key * 3_600_000);
+    series.push({
+      label: `${String(date.getHours()).padStart(2, '0')}h`,
+      in: bucket.in,
+      out: bucket.out,
+      total: bucket.in + bucket.out
+    });
+  }
+  return series;
+}
+
 function countMessage(direction) {
   if (direction === 'in') {
     runtime.counters.messagesReceived += 1;
     runtime.lastMessageAt = Date.now();
+    bumpHourly('in');
   } else {
     runtime.counters.messagesSent += 1;
+    bumpHourly('out');
   }
 }
 
@@ -115,6 +153,7 @@ function getStatus() {
     counters: { ...runtime.counters },
     keepAlive: { ...runtime.keepAlive },
     auth: { ...runtime.auth },
+    hourly: hourlySeries(),
     memoryMb: Math.round(memory.rss / 1024 / 1024),
     node: process.version
   };
@@ -132,6 +171,7 @@ export {
   notePing,
   setAuth,
   getStatus,
-  uptimeSeconds
+  uptimeSeconds,
+  hourlySeries
 };
 export default runtime;

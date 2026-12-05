@@ -16,7 +16,9 @@ import {
   hasSession
 } from './auth.js';
 import { loginPage, panelPage } from './views.js';
-import { startConnection, restartForQr, requestPairingCode, logout, authStats } from '../connection.js';
+import { startConnection, restartConnection, restartForQr, requestPairingCode, logout, authStats, getSocket } from '../connection.js';
+import { buildOwners, listGroups, invalidateGroupsCache, buildDiagnostics } from './overview.js';
+import { reloadRegistry } from '../commands.js';
 import { IMAGE_KINDS, MAX_IMAGE_BYTES, imageStatuses, removeImage, saveImage } from '../utils/images.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -151,6 +153,100 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
       },
       qrDataUrl: await qrDataUrl(status)
     });
+  });
+
+  // Uma chamada só para o painel: status, donos, grupos e diagnóstico.
+  app.get('/api/overview', auth, async (request, response) => {
+    const status = getStatus();
+    const settings = await readSettings().catch(() => null);
+    const session = await authStats();
+    if (session) status.auth = { ...status.auth, ...session };
+
+    let images = null;
+    let imageError = null;
+    try {
+      images = await imageStatuses();
+    } catch (error) {
+      imageError = error.message;
+    }
+
+    const groups = await listGroups({ force: request.query.groups === '1' }).catch(error => ({
+      available: false, list: [], error: error.message, cached: false
+    }));
+
+    response.json({
+      ok: true,
+      status,
+      settings,
+      images,
+      imageError,
+      owners: buildOwners(settings),
+      groups,
+      diagnostics: await buildDiagnostics().catch(error => ({ error: error.message })),
+      storage: {
+        root: STORAGE_ROOT,
+        ok: !storageStatus.lastError,
+        lastError: storageStatus.lastError,
+        lastFolderError: storageStatus.lastFolderError,
+        urlForm: storageStatus.urlForm ?? null,
+        layout: storageStatus.layout,
+        maxBytes: storageStatus.maxBytes,
+        limitError: storageStatus.limitError,
+        verifyError: storageStatus.verifyError,
+        lastFlushAt: storageStatus.lastWriteAt || null,
+        writes: storageStatus.writes
+      },
+      qrDataUrl: await qrDataUrl(status)
+    });
+  });
+
+  app.post('/api/tools/restart', auth, async (_request, response) => {
+    try {
+      await restartConnection();
+      response.json({ ok: true });
+    } catch (error) {
+      response.status(400).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post('/api/tools/reload', auth, async (_request, response) => {
+    try {
+      const registry = await reloadRegistry();
+      response.json({
+        ok: true,
+        commands: registry.list.length,
+        errors: registry.errors.map(item => `${item.file}: ${item.message}`)
+      });
+    } catch (error) {
+      response.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post('/api/tools/groups/refresh', auth, async (_request, response) => {
+    invalidateGroupsCache();
+    const groups = await listGroups({ force: true });
+    response.json({ ok: groups.available, groups, error: groups.error });
+  });
+
+  app.post('/api/tools/groups/leave', auth, async (request, response) => {
+    const jid = String(request.body?.jid || '').trim();
+    if (!jid.endsWith('@g.us')) {
+      response.status(400).json({ ok: false, error: 'Grupo inválido.' });
+      return;
+    }
+    const socket = getSocket();
+    if (!socket?.groupLeave) {
+      response.status(400).json({ ok: false, error: 'O bot não está conectado.' });
+      return;
+    }
+    try {
+      await socket.groupLeave(jid);
+      invalidateGroupsCache();
+      logger.warn(`Painel: o bot saiu do grupo ${jid}`);
+      response.json({ ok: true });
+    } catch (error) {
+      response.status(400).json({ ok: false, error: error.message });
+    }
   });
 
   app.get('/api/logs', auth, (request, response) => {

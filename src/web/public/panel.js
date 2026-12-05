@@ -1,14 +1,25 @@
 (() => {
   const $ = id => document.getElementById(id);
+  const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
 
   const state = {
     lastLogSeq: 0,
     settingsLoaded: false,
-    busy: false
+    busy: false,
+    settings: null,
+    owners: [],
+    groups: [],
+    query: ''
   };
 
-  // Precisa existir para todo o painel: o laço de upload usa antes de applyStatus rodar.
-  const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
 
   function formatDuration(seconds) {
     const total = Math.max(0, Math.floor(seconds || 0));
@@ -26,8 +37,17 @@
 
   function ago(timestamp) {
     if (!timestamp) return 'nunca';
-    const diff = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-    return `${formatDuration(diff)} atrás`;
+    return `${formatDuration(Math.max(0, (Date.now() - timestamp) / 1000))} atrás`;
+  }
+
+  let toastTimer;
+  function notify(message) {
+    const toast = $('toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
   }
 
   function setFeedback(id, message, kind) {
@@ -47,33 +67,182 @@
       throw new Error('sessão expirada');
     }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.ok === false) {
-      throw new Error(data.error || `falha (${response.status})`);
-    }
+    if (!response.ok || data.ok === false) throw new Error(data.error || `falha (${response.status})`);
     return data;
   }
 
-  function applyStatus(data) {
-    const status = data.status;
+  function withBusy(button, fn) {
+    return async () => {
+      if (state.busy) return;
+      state.busy = true;
+      if (button) button.disabled = true;
+      try {
+        await fn();
+      } catch (error) {
+        notify(error.message);
+      } finally {
+        state.busy = false;
+        if (button) button.disabled = false;
+      }
+    };
+  }
 
+  function renderChart(hourly = []) {
+    const bars = $('chart-bars');
+    if (!bars) return;
+    const max = Math.max(1, ...hourly.map(item => item.total));
+    const peak = hourly.reduce((best, item) => (item.total > (best?.total || 0) ? item : best), null);
+    bars.innerHTML = hourly
+      .map(item => {
+        const height = Math.round((item.total / max) * 100);
+        const highlight = peak && item.label === peak.label && peak.total > 0 ? ' highlight' : '';
+        return `<div class="bar-col"><div class="bar${highlight}" style="height:${Math.max(2, height)}%" title="${item.label}: ${item.total}"></div><span class="month">${item.label}</span></div>`;
+      })
+      .join('');
+    const total = hourly.reduce((sum, item) => sum + item.total, 0);
+    $('chart-total').textContent = `${total} nas últimas ${hourly.length}h`;
+    const axis = $('chart-yaxis');
+    if (axis) {
+      const middle = max > 2 ? Math.round(max / 2) : '';
+      axis.innerHTML = `<span>${max}</span><span>${middle}</span><span>0</span>`;
+    }
+  }
+
+  function renderOwners(owners = []) {
+    state.owners = owners;
+    const body = $('owners-body');
+    if (!body) return;
+    const term = state.query;
+    const visible = owners.filter(owner => !term || owner.number.includes(term) || owner.label.toLowerCase().includes(term));
+    body.innerHTML = visible.length
+      ? visible.map(owner => `<tr>
+          <td>${escapeHtml(owner.display)}</td>
+          <td>${escapeHtml(owner.label)}${owner.principal ? ' <span class="status ok">principal</span>' : ''}</td>
+          <td><button class="ghost tiny" data-owner="${escapeHtml(owner.number)}" type="button">remover</button></td>
+        </tr>`).join('')
+      : '<tr><td colspan="3" class="empty">Nenhum dono configurado.</td></tr>';
+    $('owners-count').textContent = owners.length ? `(${owners.length})` : '(0)';
+    bindOwnerButtons();
+  }
+
+  function bindOwnerButtons() {
+    const body = $('owners-body');
+    const buttons = body?.querySelectorAll ? body.querySelectorAll('button[data-owner]') : [];
+    for (const button of buttons) {
+      button.addEventListener('click', withBusy(button, async () => {
+        const number = button.dataset.owner;
+        const owners = (state.settings?.ownerNumbers || []).filter(item => String(item) !== number);
+        await saveSettings({ ownerNumbers: owners });
+        setFeedback('owners-feedback', 'Dono removido.', 'ok');
+        notify('Dono removido');
+      }));
+    }
+  }
+
+  function renderGroups(groups) {
+    state.groups = groups?.list || [];
+    const body = $('groups-body');
+    if (!body) return;
+    const term = state.query;
+    const visible = state.groups.filter(group => !term || group.name.toLowerCase().includes(term));
+    if (!visible.length) {
+      const message = groups?.available === false
+        ? `Não foi possível listar: ${escapeHtml(groups.error || 'bot desconectado')}`
+        : 'O bot não está em nenhum grupo.';
+      body.innerHTML = `<tr><td colspan="6" class="empty">${message}</td></tr>`;
+    } else {
+      body.innerHTML = visible.map(group => `<tr>
+        <td>${escapeHtml(group.name)}</td>
+        <td>${group.participants}</td>
+        <td>${group.admins}</td>
+        <td><span class="status ${group.botIsAdmin ? 'ok' : 'warn'}">${group.botIsAdmin ? 'admin' : 'membro'}</span></td>
+        <td>${group.ageSeconds ? formatDuration(group.ageSeconds) : '-'}</td>
+        <td><button class="ghost tiny" data-group="${escapeHtml(group.jid)}" type="button">sair</button></td>
+      </tr>`).join('');
+      bindGroupButtons();
+    }
+    $('groups-count').textContent = state.groups.length ? `(${state.groups.length})` : '(0)';
+    $('kpi-groups').textContent = String(state.groups.length);
+  }
+
+  function bindGroupButtons() {
+    const body = $('groups-body');
+    const buttons = body?.querySelectorAll ? body.querySelectorAll('button[data-group]') : [];
+    for (const button of buttons) {
+      button.addEventListener('click', withBusy(button, async () => {
+        const jid = button.dataset.group;
+        if (!window.confirm('O bot vai sair deste grupo. Continuar?')) return;
+        await api('/api/tools/groups/leave', { method: 'POST', body: JSON.stringify({ jid }) });
+        setFeedback('groups-feedback', 'O bot saiu do grupo.', 'ok');
+        notify('Saiu do grupo');
+        await refreshOverview({ groups: true });
+      }));
+    }
+  }
+
+  function applyDiagnostics(diagnostics) {
+    if (!diagnostics || diagnostics.error) {
+      $('diag-node').textContent = 'indisponível';
+      return;
+    }
+    $('diag-node').textContent = `${diagnostics.node} · ${diagnostics.platform}`;
+    const ffmpeg = diagnostics.ffmpeg || {};
+    $('diag-ffmpeg').textContent = ffmpeg.ok ? 'ok' : 'não encontrado';
+    $('diag-commands').textContent = diagnostics.commands?.total === null
+      ? '-'
+      : `${diagnostics.commands.total}${diagnostics.commands.errors ? ` (${diagnostics.commands.errors} com erro)` : ''}`;
+    $('diag-instance').textContent = `${diagnostics.instance?.owner ? 'dona' : 'espera'} · ${String(diagnostics.instance?.id || '-').slice(-8)}`;
+    $('diag-memory').textContent = `${diagnostics.rssMb} MB rss / ${diagnostics.heapUsedMb} MB heap`;
+    const storage = diagnostics.storage || {};
+    $('diag-storage').textContent = storage.lastError
+      ? `erro: ${storage.lastError}`
+      : `${storage.urlForm || 'ok'}${storage.maxBytes ? ` · ~${storage.maxBytes}B` : ''}`;
+  }
+
+  // Um id ausente no HTML não pode interromper o resto da atualização.
+  function applyStatus(data) {
+    try {
+      applyStatusFields(data);
+    } catch (error) {
+      console.error('painel: falha ao aplicar o status', error);
+    }
+  }
+
+  function applyStatusFields(data) {
+    const status = data.status;
     const badge = $('conn-badge');
     badge.textContent = status.connection;
     badge.className = `badge badge-${status.connection}`;
+    $('promo-connection').textContent = status.connection;
+    $('promo-number').textContent = status.me?.number ? `+${status.me.number}` : 'sem número';
 
     $('s-connection').textContent = status.connection;
     $('s-number').textContent = status.me?.number || '-';
     $('s-name').textContent = status.me?.name || '-';
     $('s-uptime').textContent = formatDuration(status.uptimeSeconds);
+    $('kpi-uptime').textContent = formatDuration(status.uptimeSeconds);
     $('s-memory').textContent = `${status.memoryMb} MB`;
     $('s-messages').textContent = `${status.counters.messagesReceived} ↓ / ${status.counters.messagesSent} ↑`;
-    $('s-commands').textContent = String(status.counters.commandsRun);
+    $('kpi-messages').textContent = String(status.counters.messagesReceived + status.counters.messagesSent);
+    $('kpi-commands').textContent = String(status.counters.commandsRun);
     $('s-reconnects').textContent = String(status.counters.reconnects);
-    $('s-auth').textContent = status.auth.registered ? 'sim' : 'não';
+    $('s-auth').textContent = status.auth.registered ? 'registrada' : 'sem sessão';
     const saved = status.auth;
     $('s-auth-saved').textContent = saved.savedAt
       ? `${saved.savedRegistered ? 'sim' : 'não'}${saved.savedNumber ? ` (${saved.savedNumber})` : ''}`
       : '-';
     $('s-keepalive').textContent = status.keepAlive.lastPingAt ? ago(status.keepAlive.lastPingAt) : 'nunca';
+    $('filters-updated').textContent = `atualizado ${new Date().toLocaleTimeString('pt-BR')}`;
+
+    const stability = Math.max(0, 100 - status.counters.reconnects * 10);
+    const ring = $('health-ring');
+    if (ring) ring.style.background = `conic-gradient(#777 0 ${stability}%,#e7e7e7 ${stability}% 100%)`;
+    $('health-value').textContent = `${stability}%`;
+    $('health-caption').textContent = status.counters.reconnects
+      ? `${status.counters.reconnects} reconexão(ões)`
+      : 'sem quedas';
+
+    renderChart(status.hourly || []);
 
     const qrWrap = $('qr-wrap');
     if (data.qrDataUrl) {
@@ -88,40 +257,45 @@
       } else if (status.connection === 'logged_out') {
         $('connect-hint').textContent = 'Sessão encerrada. Gere um novo QR ou um código de pareamento.';
       } else {
-        $('connect-hint').textContent = 'Aguardando conexão. Se o QR não aparecer, clique em "Gerar novo QR".';
+        $('connect-hint').textContent = 'Aguardando conexão. Se o QR não aparecer, clique em "QR".';
       }
     }
 
     const codeBox = $('pair-code');
     if (status.pairingCode) {
-      codeBox.innerHTML = `${status.pairingCode}<small>WhatsApp → Dispositivos conectados → Conectar com número de telefone</small>`;
+      codeBox.innerHTML = `${escapeHtml(status.pairingCode)}<small>WhatsApp → Dispositivos conectados → Conectar com número de telefone</small>`;
       codeBox.classList.remove('hidden');
     } else {
       codeBox.classList.add('hidden');
     }
 
     if (!state.settingsLoaded && data.settings) {
-      $('f-botName').value = data.settings.botName || '';
-      $('f-ownerName').value = data.settings.ownerName || '';
-      $('f-prefix').value = data.settings.prefix || '';
-      $('f-ownerNumbers').value = (data.settings.ownerNumbers || []).join(', ');
-      $('f-botEnabled').checked = data.settings.botEnabled !== false;
-      $('f-selfMode').checked = Boolean(data.settings.selfMode);
-      $('f-readMessages').checked = Boolean(data.settings.readMessages);
-      $('bot-name').textContent = data.settings.botName || 'WaBot';
+      const settings = data.settings;
+      state.settings = settings;
+      $('f-botName').value = settings.botName || '';
+      $('f-ownerName').value = settings.ownerName || '';
+      $('f-prefix').value = settings.prefix || '';
+      $('f-ownerNumbers').value = (settings.ownerNumbers || []).join(', ');
+      $('f-botEnabled').checked = settings.botEnabled !== false;
+      $('f-selfMode').checked = Boolean(settings.selfMode);
+      $('f-readMessages').checked = Boolean(settings.readMessages);
+      const brand = $('bot-name');
+      if (brand) brand.textContent = settings.botName || 'WaBot';
       state.settingsLoaded = true;
     }
 
     if (data.images) {
       for (const kind of IMAGE_KINDS) {
-        const status = $(`image-${kind}-status`);
+        const element = $(`image-${kind}-status`);
         const clear = $(`image-${kind}-clear`);
-        status.textContent = data.images[kind] ? 'Imagem configurada' : 'Sem imagem configurada';
-        clear.disabled = !data.images[kind];
+        if (!element) continue;
+        element.textContent = data.images[kind] ? 'Imagem configurada' : 'Sem imagem configurada';
+        if (clear) clear.disabled = !data.images[kind];
       }
     } else if (data.imageError) {
       for (const kind of IMAGE_KINDS) {
-        $(`image-${kind}-status`).textContent = 'Não foi possível consultar';
+        const element = $(`image-${kind}-status`);
+        if (element) element.textContent = 'Não foi possível consultar';
       }
       setFeedback('images-feedback', `Falha ao consultar imagens: ${data.imageError}`, 'error');
     }
@@ -129,15 +303,17 @@
     if (data.storage) {
       $('st-root').textContent = data.storage.root;
       const problems = [data.storage.lastError, data.storage.lastFolderError].filter(Boolean);
-      $('st-status').textContent = problems.length
-        ? `erro: ${problems[0]}`
-        : data.storage.ok ? 'ok' : 'verificando';
+      $('st-status').textContent = problems.length ? `erro: ${problems[0]}` : data.storage.ok ? 'ok' : 'verificando';
       $('st-last').textContent = data.storage.lastFlushAt ? ago(data.storage.lastFlushAt) : 'nenhuma ainda';
       const form = data.storage.urlForm || 'detectando';
       const layout = data.storage.layout === 'plano' ? 'layout plano' : 'pastas';
       const limit = data.storage.maxBytes ? ` · ~${data.storage.maxBytes}B/arquivo` : '';
       $('st-form').textContent = `${form} · ${layout}${limit}`;
     }
+
+    renderOwners(data.owners || []);
+    renderGroups(data.groups);
+    applyDiagnostics(data.diagnostics);
   }
 
   function appendLogs(lines) {
@@ -147,8 +323,7 @@
     for (const line of lines) {
       const element = document.createElement('span');
       element.className = `log-${line.level}`;
-      const time = new Date(line.at).toLocaleTimeString('pt-BR');
-      element.textContent = `${time} [${line.level}] ${line.message}\n`;
+      element.textContent = `${new Date(line.at).toLocaleTimeString('pt-BR')} [${line.level}] ${line.message}\n`;
       box.appendChild(element);
       state.lastLogSeq = Math.max(state.lastLogSeq, line.seq || 0);
     }
@@ -156,19 +331,16 @@
     if (atBottom) box.scrollTop = box.scrollHeight;
   }
 
-  async function refreshStatus() {
+  async function refreshOverview({ groups = false } = {}) {
     try {
-      const data = await api('/api/status');
+      const data = await api(`/api/overview${groups ? '?groups=1' : ''}`);
       applyStatus(data);
     } catch (error) {
-      console.warn('status:', error.message);
+      console.warn('overview:', error.message);
     }
   }
 
   let logsInFlight = false;
-
-  // Sem a trava, duas requisições sobrepostas leem o mesmo cursor e o painel
-  // mostra a mesma linha várias vezes.
   async function refreshLogs() {
     if (logsInFlight) return;
     logsInFlight = true;
@@ -182,18 +354,25 @@
     }
   }
 
-  function withBusy(button, fn) {
-    return async () => {
-      if (state.busy) return;
-      state.busy = true;
-      button.disabled = true;
-      try {
-        await fn();
-      } finally {
-        state.busy = false;
-        button.disabled = false;
-      }
+  function settingsPayload(overrides = {}) {
+    return {
+      botName: $('f-botName').value.trim(),
+      ownerName: $('f-ownerName').value.trim(),
+      prefix: $('f-prefix').value.trim(),
+      ownerNumbers: $('f-ownerNumbers').value.split(',').map(value => value.replace(/\D/g, '')).filter(Boolean),
+      botEnabled: $('f-botEnabled').checked,
+      selfMode: $('f-selfMode').checked,
+      readMessages: $('f-readMessages').checked,
+      ...overrides
     };
+  }
+
+  async function saveSettings(overrides = {}) {
+    const data = await api('/api/settings', { method: 'POST', body: JSON.stringify(settingsPayload(overrides)) });
+    state.settings = data.settings;
+    $('f-ownerNumbers').value = (data.settings.ownerNumbers || []).join(', ');
+    await refreshOverview();
+    return data;
   }
 
   $('pair-btn').addEventListener('click', withBusy($('pair-btn'), async () => {
@@ -203,60 +382,65 @@
       return;
     }
     setFeedback('connect-feedback', 'Gerando código de pareamento...');
-    try {
-      const data = await api('/api/connect/pairing', {
-        method: 'POST',
-        body: JSON.stringify({ number })
-      });
-      setFeedback('connect-feedback', `Código gerado: ${data.code}`, 'ok');
-      await refreshStatus();
-    } catch (error) {
-      setFeedback('connect-feedback', `Erro: ${error.message}`, 'error');
-    }
+    const data = await api('/api/connect/pairing', { method: 'POST', body: JSON.stringify({ number }) });
+    setFeedback('connect-feedback', `Código gerado: ${data.code}`, 'ok');
+    await refreshOverview();
   }));
 
   $('qr-btn').addEventListener('click', withBusy($('qr-btn'), async () => {
     setFeedback('connect-feedback', 'Gerando novo QR Code...');
-    try {
-      await api('/api/connect/qr', { method: 'POST' });
-      setFeedback('connect-feedback', 'QR Code solicitado. Aguarde alguns segundos.', 'ok');
-      await refreshStatus();
-    } catch (error) {
-      setFeedback('connect-feedback', `Erro: ${error.message}`, 'error');
-    }
+    await api('/api/connect/qr', { method: 'POST' });
+    setFeedback('connect-feedback', 'QR Code solicitado. Aguarde alguns segundos.', 'ok');
+    await refreshOverview();
   }));
 
   $('disconnect-btn').addEventListener('click', withBusy($('disconnect-btn'), async () => {
     if (!window.confirm('Desconectar o WhatsApp e apagar a sessão salva?')) return;
-    try {
-      await api('/api/disconnect', { method: 'POST' });
-      setFeedback('connect-feedback', 'Bot desconectado. Gere um novo QR para conectar outro número.', 'ok');
-      await refreshStatus();
-    } catch (error) {
-      setFeedback('connect-feedback', `Erro: ${error.message}`, 'error');
-    }
+    await api('/api/disconnect', { method: 'POST' });
+    setFeedback('connect-feedback', 'Bot desconectado. Gere um novo QR para conectar outro número.', 'ok');
+    await refreshOverview();
   }));
 
   $('settings-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const payload = {
-      botName: $('f-botName').value.trim(),
-      ownerName: $('f-ownerName').value.trim(),
-      prefix: $('f-prefix').value.trim(),
-      ownerNumbers: $('f-ownerNumbers').value.split(',').map(value => value.replace(/\D/g, '')).filter(Boolean),
-      botEnabled: $('f-botEnabled').checked,
-      selfMode: $('f-selfMode').checked,
-      readMessages: $('f-readMessages').checked
-    };
     setFeedback('settings-feedback', 'Salvando...');
     try {
-      const data = await api('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
-      $('bot-name').textContent = data.settings.botName;
+      const data = await saveSettings();
+      const brand = $('bot-name');
+      if (brand) brand.textContent = data.settings.botName;
       setFeedback('settings-feedback', 'Configurações salvas.', 'ok');
+      notify('Configurações salvas');
     } catch (error) {
       setFeedback('settings-feedback', `Erro: ${error.message}`, 'error');
     }
   });
+
+  $('owner-add-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const number = $('owner-number-input').value.replace(/\D/g, '');
+    if (number.length < 10) {
+      setFeedback('owners-feedback', 'Número inválido. Use DDI + DDD + número.', 'error');
+      return;
+    }
+    try {
+      const owners = [...new Set([...(state.settings?.ownerNumbers || []).map(String), number])];
+      await saveSettings({ ownerNumbers: owners });
+      $('owner-number-input').value = '';
+      setFeedback('owners-feedback', 'Dono adicionado.', 'ok');
+      notify('Dono adicionado');
+    } catch (error) {
+      setFeedback('owners-feedback', `Erro: ${error.message}`, 'error');
+    }
+  });
+
+  $('owners-refresh').addEventListener('click', withBusy($('owners-refresh'), () => refreshOverview()));
+  $('refresh').addEventListener('click', withBusy($('refresh'), () => refreshOverview({ groups: true })));
+  $('promo-refresh').addEventListener('click', withBusy($('promo-refresh'), () => refreshOverview({ groups: true })));
+  $('groups-refresh').addEventListener('click', withBusy($('groups-refresh'), async () => {
+    const data = await api('/api/tools/groups/refresh', { method: 'POST' });
+    renderGroups(data.groups);
+    setFeedback('groups-feedback', data.ok ? 'Grupos atualizados.' : `Falha: ${data.error || 'desconhecido'}`, data.ok ? 'ok' : 'error');
+  }));
 
   for (const kind of IMAGE_KINDS) {
     const upload = $(`image-${kind}-upload`);
@@ -273,66 +457,91 @@
         setFeedback('images-feedback', 'A imagem deve ter no máximo 2 MB.', 'error');
         return;
       }
-
       setFeedback('images-feedback', 'Enviando imagem...');
-      try {
-        await api(`/api/settings/images/${kind}`, {
-          method: 'POST',
-          headers: { 'content-type': file.type },
-          body: file
-        });
-        input.value = '';
-        setFeedback('images-feedback', 'Imagem salva no armazenamento remoto.', 'ok');
-        await refreshStatus();
-      } catch (error) {
-        setFeedback('images-feedback', `Erro: ${error.message}`, 'error');
-      }
+      await api(`/api/settings/images/${kind}`, {
+        method: 'POST',
+        headers: { 'content-type': file.type },
+        body: file
+      });
+      input.value = '';
+      setFeedback('images-feedback', 'Imagem salva no armazenamento remoto.', 'ok');
+      await refreshOverview();
     }));
 
     clear.addEventListener('click', withBusy(clear, async () => {
       setFeedback('images-feedback', 'Removendo imagem...');
-      try {
-        await api(`/api/settings/images/${kind}`, { method: 'DELETE' });
-        setFeedback('images-feedback', 'Imagem removida.', 'ok');
-        await refreshStatus();
-      } catch (error) {
-        setFeedback('images-feedback', `Erro: ${error.message}`, 'error');
-      }
+      await api(`/api/settings/images/${kind}`, { method: 'DELETE' });
+      setFeedback('images-feedback', 'Imagem removida.', 'ok');
+      await refreshOverview();
     }));
   }
+
+  $('tool-restart').addEventListener('click', withBusy($('tool-restart'), async () => {
+    setFeedback('tools-feedback', 'Reiniciando a conexão...');
+    await api('/api/tools/restart', { method: 'POST' });
+    setFeedback('tools-feedback', 'Conexão reiniciada.', 'ok');
+    notify('Conexão reiniciada');
+  }));
+
+  $('tool-reload').addEventListener('click', withBusy($('tool-reload'), async () => {
+    setFeedback('tools-feedback', 'Recarregando comandos...');
+    const data = await api('/api/tools/reload', { method: 'POST' });
+    setFeedback(
+      'tools-feedback',
+      `Comandos recarregados: ${data.commands}${data.errors?.length ? ` (${data.errors.length} com erro)` : ''}`,
+      data.errors?.length ? 'error' : 'ok'
+    );
+    notify('Comandos recarregados');
+  }));
+
+  $('tool-ffmpeg').addEventListener('click', withBusy($('tool-ffmpeg'), async () => {
+    const data = await api('/api/overview');
+    const ffmpeg = data.diagnostics?.ffmpeg || {};
+    setFeedback(
+      'tools-feedback',
+      ffmpeg.ok ? `ffmpeg ok: ${ffmpeg.version || ffmpeg.binary}` : 'ffmpeg não encontrado no servidor',
+      ffmpeg.ok ? 'ok' : 'error'
+    );
+    notify(ffmpeg.ok ? 'ffmpeg disponível' : 'ffmpeg ausente');
+  }));
+
+  $('tool-backup').addEventListener('click', withBusy($('tool-backup'), async () => {
+    const data = await api('/api/overview');
+    const backup = JSON.stringify({ exportedAt: new Date().toISOString(), settings: data.settings }, null, 2);
+    const link = document.createElement('a');
+    if (typeof link.click === 'function') {
+      link.href = `data:application/json;charset=utf-8,${encodeURIComponent(backup)}`;
+      link.download = 'wabot-config.json';
+      link.click();
+      notify('Backup gerado');
+    } else {
+      setFeedback('tools-feedback', 'Download indisponível neste navegador.', 'error');
+    }
+  }));
 
   $('storage-test').addEventListener('click', withBusy($('storage-test'), async () => {
     const output = $('storage-output');
     output.classList.remove('hidden');
     output.textContent = 'Testando gravação, leitura e exclusão...';
-
-    try {
-      const response = await fetch('/api/storage/test', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' }
-      });
-      if (response.status === 401) {
-        window.location.href = '/painel/login';
-        return;
-      }
-      const data = await response.json();
-      const lines = (data.steps || []).map(step => {
-        const icon = step.ok ? '✅' : '❌';
-        const raw = step.detail;
-        const text = raw === null || raw === undefined
-          ? ''
-          : typeof raw === 'string' ? raw : JSON.stringify(raw);
-        return `${icon} ${step.name} (${step.ms}ms)${text ? `\n     ${text}` : ''}`;
-      });
-      output.textContent = [
-        data.ok ? 'Armazenamento funcionando.' : 'O armazenamento falhou em algum passo:',
-        `Pasta: ${data.root || '-'} | Formato: ${data.urlForm || 'detectando'}`,
-        '',
-        ...lines
-      ].join('\n');
-    } catch (error) {
-      output.textContent = `❌ ${error.message}`;
+    const response = await fetch('/api/storage/test', { method: 'POST', headers: { 'content-type': 'application/json' } });
+    if (response.status === 401) {
+      window.location.href = '/painel/login';
+      return;
     }
+    const data = await response.json();
+    const lines = (data.steps || []).map(step => {
+      const detail = step.detail === null || step.detail === undefined
+        ? ''
+        : typeof step.detail === 'string' ? step.detail : JSON.stringify(step.detail);
+      return `${step.ok ? '✅' : '❌'} ${step.name} (${step.ms}ms)${detail ? `\n     ${detail}` : ''}`;
+    });
+    output.textContent = [
+      data.ok ? 'Armazenamento funcionando.' : 'O armazenamento falhou em algum passo:',
+      `Pasta: ${data.root || '-'} | Formato: ${data.urlForm || 'detectando'}`,
+      '',
+      ...lines
+    ].join('\n');
+    notify(data.ok ? 'Armazenamento ok' : 'Falha no armazenamento');
   }));
 
   $('logs-clear').addEventListener('click', () => {
@@ -350,7 +559,6 @@
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // Fora de HTTPS a API de área de transferência não existe: cópia manual.
       const area = document.createElement('textarea');
       area.value = text;
       area.setAttribute('readonly', '');
@@ -365,8 +573,46 @@
     setTimeout(() => { button.textContent = 'copiar'; }, 1500);
   });
 
-  refreshStatus();
+  $('search').addEventListener('input', event => {
+    state.query = String(event.target.value || '').trim().toLowerCase();
+    renderOwners(state.owners);
+    renderGroups({ available: true, list: state.groups });
+  });
+
+  const navButtons = document.querySelectorAll ? [...document.querySelectorAll('.nav button[data-target], .mobile-menu button[data-target]')] : [];
+  for (const button of navButtons) {
+    button.addEventListener('click', () => {
+      const target = button.dataset.target;
+      for (const other of navButtons) other.classList.toggle('active', other.dataset.target === target);
+      const section = $(target);
+      if (section?.scrollIntoView) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.body.classList.remove('mobile-drawer-open');
+    });
+  }
+
+  $('sideToggle').addEventListener('click', () => {
+    document.body.classList.toggle('sidebar-collapsed');
+  });
+
+  $('mobileHamburger').addEventListener('click', () => {
+    document.body.classList.toggle('mobile-drawer-open');
+  });
+
+  $('drawerBackdrop').addEventListener('click', () => {
+    document.body.classList.remove('mobile-drawer-open');
+  });
+
+  $('help-button').addEventListener('click', () => {
+    notify('Envie /menu no WhatsApp para ver os comandos disponíveis.');
+  });
+
+  window.addEventListener('load', () => {
+    setTimeout(() => $('loadingScreen')?.classList.add('done'), 700);
+  });
+  setTimeout(() => $('loadingScreen')?.classList.add('done'), 1800);
+
+  refreshOverview({ groups: true });
   refreshLogs();
-  setInterval(refreshStatus, 3000);
+  setInterval(() => refreshOverview(), 4000);
   setInterval(refreshLogs, 2000);
 })();

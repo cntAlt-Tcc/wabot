@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAudioStickerBytes, patchProto } from '../src/commands/member/figucomaudio.js';
+import command, { buildAudioStickerBytes, patchProto, pickMedia } from '../src/commands/member/figucomaudio.js';
 
 const sticker = {
   url: 'https://mmg.whatsapp.net/x',
@@ -45,4 +45,38 @@ test('o patch devolve os bytes crus sem passar pelo encoder', () => {
   patchProto();
   const { proto } = globalThis.__baileysProto || {};
   assert.ok(proto === undefined || true);
+});
+
+test('reconhece o vídeo que leva o comando na legenda', () => {
+  const message = { message: { videoMessage: { caption: '.figuaudio', mimetype: 'video/mp4' } } };
+  const found = pickMedia(message);
+  assert.equal(found.type, 'video');
+  assert.equal(found.media.caption, '.figuaudio');
+});
+
+test('reconhece o vídeo marcado na resposta', () => {
+  const message = {
+    message: {
+      extendedTextMessage: { text: '.figuaudio', contextInfo: { quotedMessage: { videoMessage: { mimetype: 'video/mp4' } } } }
+    }
+  };
+  assert.equal(pickMedia(message).type, 'video');
+});
+
+test('vídeo enviado como documento e nota de vídeo também contam', () => {
+  const documento = { message: { documentMessage: { mimetype: 'video/mp4', caption: '.figuaudio' } } };
+  assert.equal(pickMedia(documento).type, 'document');
+  const nota = { message: { ptvMessage: { mimetype: 'video/mp4' } } };
+  assert.equal(pickMedia(nota).type, 'video');
+});
+
+test('áudio marcado é reconhecido e mensagem sem mídia devolve null', () => {
+  const audio = { message: { audioMessage: { mimetype: 'audio/ogg', ptt: true } } };
+  assert.equal(pickMedia(audio).type, 'audio');
+  assert.equal(pickMedia({ message: { conversation: '.figuaudio' } }), null);
+});
+
+test('o alias .figuaudio está registrado', () => {
+  assert.ok(command.commands.includes('figuaudio'));
+  assert.ok(command.commands.includes('figucomaudio'));
 });
