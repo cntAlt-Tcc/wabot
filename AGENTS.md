@@ -239,7 +239,20 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - Fim de sala: o monitor desmarca a sala, busca o resultado em segundo plano
   (`RESULT_TRIES` 8 × 15s) e **posta o placar no grupo de origem**, além do log.
 - `.go` e `.resultado` aceitam o ID por argumento **ou** pela mensagem marcada
-  (`roomIdFromText` lê `ID:`/`Sala:` do cartão SALA CRIADA / NOVO JOGADOR).
+  (`roomIdFromText` lê `ID:`/`Sala:` do cartão SALA CRIADA / NOVO JOGADOR; `UID:`
+  não confunde).
+- Estado: `roomStateOf()` (`src/rooms.js`) desembrulha `{data:{room:{status}}}` e
+  traduz sinônimos (`finished|ended|completed|released` → `closed`,
+  `running|in_progress` → `started`). Valor desconhecido devolve `null` — nunca
+  grava lixo no `state`. Sem isso o monitor não via a sala fechar.
+- Sala viva: `getTrackedRoom()` (monitor) + `findRoomWithFallback()`
+  (`salas-helpers`) usam a cópia em memória quando a leitura do storage falha —
+  `.go` não dá mais "sala não encontrada" com a sala rodando.
+- Fechamento: além do `state`, `checkFinishedResult()` (a cada ~30s) encerra pelo
+  placar quando a API libera `/result` com `finished` sem marcar `closed`.
+  `.encerrar` também chama `captureResult()` — fechar na mão não engole o placar.
+- `.go` loga `iniciando sala X (session …, estado …)` e a falha da API
+  (`go: falha ao iniciar … (status)`) para diagnóstico no painel.
 
 ## figu (foto, vídeo e áudio)
 

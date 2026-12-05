@@ -1,10 +1,11 @@
 import { getRoomPlayers, getRoomState, startRoom } from '../../utils/cupula.js';
-import { findRoom, stateLabel, updateRoom } from '../../rooms.js';
+import { stateLabel, updateRoom } from '../../rooms.js';
 import { untrackRoom } from '../../rooms-monitor.js';
-import { applyCupulaKey, canManageRoom } from '../../utils/salas-helpers.js';
+import { applyCupulaKey, canManageRoom, findRoomWithFallback } from '../../utils/salas-helpers.js';
 import { logPartida, partidaIniciada, roomIdFromText } from '../../utils/salas-messages.js';
 import { sendLog } from '../../utils/salas-log.js';
 import { quotedText } from '../../utils/message.js';
+import logger from '../../logger.js';
 
 export default {
   name: 'go',
@@ -23,13 +24,13 @@ export default {
       return;
     }
 
-    const room = await findRoom(identifier);
+    const room = await findRoomWithFallback(identifier);
     if (!room) {
-      await reply(`❌ Sala *${identifier}* não encontrada.`);
+      await reply(`❌ Sala *${identifier}* não está registrada neste bot.\nCrie com *.sala [modo] [senha]* para poder iniciar.`);
       return;
     }
     if (!canManageRoom(room, { jid, identities, isAdmin, isOwner })) {
-      await reply('⚠️ Só o criador da sala ou um administrador pode iniciar.');
+      await reply('⚠️ Só o criador da sala ou um administrador do grupo de origem pode iniciar.');
       return;
     }
     if (['started', 'starting'].includes(room.state)) {
@@ -41,9 +42,11 @@ export default {
       return;
     }
 
+    logger.info(`go: iniciando sala ${room.roomId} (session ${room.sessionId}, estado ${room.state})`);
     try {
       await startRoom(room.sessionId, { idempotencyKey: `go-${room.roomId}-${Date.now()}` });
     } catch (error) {
+      logger.warn(`go: falha ao iniciar ${room.roomId} (${error.status || 'sem status'}): ${error.message}`);
       if (error.status === 409) {
         const state = await getRoomState(room.sessionId).catch(() => null);
         if ((state?.status || state?.state) !== 'started') {

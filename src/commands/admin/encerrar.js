@@ -1,7 +1,7 @@
 import { releaseRoom } from '../../utils/cupula.js';
-import { findRoom, updateRoom } from '../../rooms.js';
-import { untrackRoom } from '../../rooms-monitor.js';
-import { applyCupulaKey, canManageRoom } from '../../utils/salas-helpers.js';
+import { updateRoom } from '../../rooms.js';
+import { captureResult, untrackRoom } from '../../rooms-monitor.js';
+import { applyCupulaKey, canManageRoom, findRoomWithFallback } from '../../utils/salas-helpers.js';
 import { logEncerramento, salaEncerrada } from '../../utils/salas-messages.js';
 import { sendLog } from '../../utils/salas-log.js';
 
@@ -21,9 +21,9 @@ export default {
       return;
     }
 
-    const room = await findRoom(identifier);
+    const room = await findRoomWithFallback(identifier);
     if (!room) {
-      await reply(`❌ Sala *${identifier}* não encontrada.`);
+      await reply(`❌ Sala *${identifier}* não está registrada neste bot.`);
       return;
     }
     if (!canManageRoom(room, { jid, identities, isAdmin, isOwner })) {
@@ -53,6 +53,8 @@ export default {
 
     untrackRoom(room.roomId);
     await reply(salaEncerrada({ room: updated || room }));
+    // Se a partida já tinha acabado, o placar sai no grupo mesmo no fechamento manual.
+    void captureResult(updated || room);
     await sendLog(logEncerramento({ room: updated || room, user: pushName, groupName: room.groupName }));
   }
 };
