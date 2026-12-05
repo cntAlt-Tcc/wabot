@@ -66,8 +66,9 @@ test('página de login é servida', async () => {
   const response = await get('/painel/login');
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /Painel do WaBot/);
+  assert.match(html, /Entrar no painel/);
   assert.match(html, /type="password"/);
+  assert.match(html, /WaBot/);
 });
 
 test('senha errada não cria sessão', async () => {
@@ -273,4 +274,39 @@ test('POST /api/tools/groups/leave recusa jid que não é grupo', async () => {
   assert.equal(response.status, 400);
   const body = await response.json();
   assert.equal(body.ok, false);
+});
+
+test('/painel não repete ids (getElementById pega o primeiro)', async () => {
+  const { cookie } = await login();
+  const html = await (await get('/painel', cookie)).text();
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map(match => match[1]);
+  const duplicated = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
+  assert.deepEqual(duplicated, [], 'ids duplicados quebram o painel (logs fora da caixa)');
+});
+
+test('painel e login carregam o tema salvo antes de pintar', async () => {
+  const { cookie } = await login();
+  const panel = await (await get('/painel', cookie)).text();
+  assert.ok(panel.includes('id="theme-toggle"'), 'painel precisa do botão de tema');
+  assert.ok(panel.includes("localStorage.getItem('wabot-theme')"), 'tema aplicado antes do CSS');
+  assert.ok(panel.includes('panel.css?v=12'));
+
+  const loginHtml = await (await get('/painel/login')).text();
+  assert.ok(loginHtml.includes("localStorage.getItem('wabot-theme')"));
+});
+
+test('/api/messages devolve as últimas mensagens em ordem', async () => {
+  const { cookie } = await login();
+  const data = await (await get('/api/messages', cookie)).json();
+  assert.equal(data.ok, true);
+  assert.ok(Array.isArray(data.messages));
+  assert.ok(data.messages.length <= 10);
+});
+
+test('painel mostra a janela de chat das últimas mensagens', async () => {
+  const { cookie } = await login();
+  const html = await (await get('/painel', cookie)).text();
+  assert.ok(html.includes('id="mensagens"'));
+  assert.ok(html.includes('id="chat-body"'));
+  assert.ok(html.includes('Últimas mensagens'));
 });

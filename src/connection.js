@@ -16,10 +16,12 @@ import {
   setPairing,
   setMe,
   setAuth,
-  countReconnect
+  countReconnect,
+  noteRecentMessage
 } from './runtime.js';
 import { attachHandlers } from './handler.js';
 import { isInstanceOwner } from './utils/instance.js';
+import { contentKind, outgoingText } from './utils/message.js';
 
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'silent' });
 
@@ -145,6 +147,8 @@ async function buildSocket() {
     shouldIgnoreJid: jid => isJidBroadcast(jid) || isJidStatusBroadcast(jid) || isJidNewsletter(jid)
   });
 
+  trackSentMessages(sock);
+
   sock.ev.on('creds.update', async () => {
     try {
       await authState.saveCreds();
@@ -164,6 +168,33 @@ async function buildSocket() {
   // publicamos antes de qualquer evento de conexão/QR chegar.
   socket = sock;
   return sock;
+}
+
+// Tudo que o bot envia passa por sock.sendMessage: registramos aqui para o
+// "chat" do painel mostrar as duas pontas da conversa.
+function trackSentMessages(sock) {
+  if (sock.__tracksSent) return;
+  sock.__tracksSent = true;
+  const original = sock.sendMessage.bind(sock);
+  sock.sendMessage = async (...args) => {
+    const [jid, content] = args;
+    const result = await original(...args);
+    try {
+      noteRecentMessage({
+        chatJid: jid,
+        chatName: null,
+        isGroup: Boolean(jid?.endsWith?.('@g.us')),
+        fromMe: true,
+        fromJid: null,
+        fromName: 'Bot',
+        text: outgoingText(content),
+        kind: contentKind(content)
+      });
+    } catch (error) {
+      logger.warn(`Falha ao registrar mensagem enviada: ${error.message}`);
+    }
+    return result;
+  };
 }
 
 function handleConnectionUpdate(sock, update) {

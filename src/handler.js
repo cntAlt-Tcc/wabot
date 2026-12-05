@@ -5,10 +5,10 @@ import { createGroupDocument } from './utils/document.js';
 import { resolveSender, isGroupJid, jidNumber } from './utils/jid.js';
 import { isGroupAdmin, isBotAdmin, isOwner as checkOwner } from './utils/permissions.js';
 import { deletedPlan, hasBlockedLink } from './utils/moderation.js';
-import { countMessage, countCommand, runtime } from './runtime.js';
+import { countMessage, countCommand, noteRecentMessage, runtime } from './runtime.js';
 import { rememberViewOnceMessage } from './utils/media.js';
 import logger from './logger.js';
-import { extractText, isIgnorableContent, contextInfo } from './utils/message.js';
+import { extractText, isIgnorableContent, contextInfo, contentKind } from './utils/message.js';
 import { getAfk, clearAfk } from './utils/afk.js';
 import { trackCommand } from './utils/stats.js';
 import { getImage } from './utils/images.js';
@@ -319,6 +319,16 @@ async function handleMessage(sock, message) {
   const isGroup = isGroupJid(jid);
   const identities = resolveSender(message);
   const metadata = isGroup ? await getGroupMetadata(sock, jid) : null;
+  noteRecentMessage({
+    chatJid: jid,
+    chatName: isGroup ? (metadata?.subject || 'Grupo') : (pushName || identities.number || jidNumber(jid)),
+    isGroup,
+    fromMe: Boolean(key.fromMe),
+    fromJid: identities.jid || null,
+    fromName: pushName || identities.number || jidNumber(jid),
+    text,
+    kind: contentKind(message)
+  });
   const isAdmin = isGroup ? isGroupAdmin(metadata, identities) : false;
   const isOwner = checkOwner(settings, identities);
   if (isOwner) learnOwnerLids(identities, settings);

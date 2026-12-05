@@ -43,5 +43,24 @@ function isIgnorableContent(message) {
   );
 }
 
-export { unwrap, extractText, contextInfo, isIgnorableContent };
-export default { unwrap, extractText, contextInfo, isIgnorableContent };
+// Classifica a mídia de uma mensagem recebida (message.message) ou de um
+// conteúdo de envio ({ image, video, ... }), usado no chat do painel.
+function contentKind(payload) {
+  const node = unwrap(payload);
+  const source = Object.keys(node).length ? node : (payload || {});
+  if (source.imageMessage || source.image) return 'imagem';
+  if (source.videoMessage || source.video || source.ptvMessage) return 'vídeo';
+  if (source.audioMessage || source.audio) return 'áudio';
+  if (source.stickerMessage || source.sticker) return 'figurinha';
+  if (source.documentMessage || source.document) return 'documento';
+  return 'texto';
+}
+
+function outgoingText(content) {
+  if (typeof content === 'string') return content;
+  if (!content || typeof content !== 'object') return '';
+  return content.text || content.caption || '';
+}
+
+export { unwrap, extractText, contextInfo, isIgnorableContent, contentKind, outgoingText };
+export default { unwrap, extractText, contextInfo, isIgnorableContent, contentKind, outgoingText };

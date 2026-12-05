@@ -314,3 +314,21 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
   `panel.js` é tolerante a ids ausentes (`applyStatus` envolve tudo em try/catch)
   e `test/panel-script.test.js` roda o arquivo num DOM falso para pegar
   `ReferenceError`/`TypeError` antes do navegador.
+
+## Tema claro/escuro e chat de mensagens
+
+- Tema: o `<head>` do painel e do login aplica `data-theme` em `<html>` antes do
+  CSS (evita flash), lendo `localStorage['wabot-theme']` e, sem valor salvo, o
+  `prefers-color-scheme`. O botão `#theme-toggle` na sidebar só troca o atributo e
+  grava a escolha; as cores vêm de variáveis CSS (`--panel`, `--text`, `--field`,
+  `--wa-*`), com o bloco `[data-theme=dark]` sobrescrevendo tudo.
+- Chat do painel: `GET /api/messages?limit=10` devolve o buffer `recentMessages()`
+  do `runtime.js` (10 últimos, em memória). Entradas são registradas em
+  `handler.js` (`noteRecentMessage` logo após `countMessage('in')`) e saídas no
+  wrapper de `sock.sendMessage` em `connection.js` (`trackSentMessages`), por isso
+  vale para menus, auto-respostas e comandos.
+- A bolha mostra chat + autor (em conversa individual mostra só o nome), tipo de
+  mídia (`contentKind` de `utils/message.js`), hora e tique duplo nas enviadas.
+  Mensagens seguidas do mesmo autor não repetem o nome (`wa-row cont`).
+- Buffer é volátil de propósito: o Render não tem disco, e a API de storage não é
+  usada para isso (só settings/imagens/sessão).

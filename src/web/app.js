@@ -4,7 +4,7 @@ import express from 'express';
 import QRCode from 'qrcode';
 import config from '../config.js';
 import logger from '../logger.js';
-import { getStatus, notePing } from '../runtime.js';
+import { getStatus, notePing, recentMessages } from '../runtime.js';
 import { readSettings, updateSettings } from '../settings.js';
 import storage, { storageStatus, ROOT as STORAGE_ROOT } from '../storage.js';
 import {
@@ -81,18 +81,23 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
     response.json({ ok: true });
   });
 
-  app.get('/painel/login', (request, response) => {
+  const loginBotName = async () => (await readSettings().catch(() => null))?.botName || 'WaBot';
+
+  app.get('/painel/login', async (request, response) => {
     if (hasSession(request, config.panel.secret)) {
       response.redirect('/painel');
       return;
     }
-    response.type('html').send(loginPage({ publicUrl: config.publicUrl }));
+    response.type('html').send(loginPage({ publicUrl: config.publicUrl, botName: await loginBotName() }));
   });
 
-  app.post('/painel/login', (request, response) => {
+  app.post('/painel/login', async (request, response) => {
     const ip = request.ip || 'desconhecido';
     if (loginBlocked(ip)) {
-      response.status(429).type('html').send(loginPage({ error: 'Muitas tentativas. Tente novamente em alguns minutos.' }));
+      response.status(429).type('html').send(loginPage({
+        error: 'Muitas tentativas. Tente novamente em alguns minutos.',
+        botName: await loginBotName()
+      }));
       return;
     }
 
@@ -100,7 +105,7 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
     if (!passwordMatches(config.panel.password, password)) {
       registerFailure(ip);
       logger.warn(`Tentativa de login inválida no painel (${ip})`);
-      response.status(401).type('html').send(loginPage({ error: 'Senha incorreta.' }));
+      response.status(401).type('html').send(loginPage({ error: 'Senha incorreta.', botName: await loginBotName() }));
       return;
     }
 
@@ -156,6 +161,16 @@ export function createApp({ ensureStarted = async () => {} } = {}) {
   });
 
   // Uma chamada só para o painel: status, donos, grupos e diagnóstico.
+  app.get('/api/messages', auth, (request, response) => {
+    const status = getStatus();
+    response.json({
+      ok: true,
+      me: status.me,
+      connection: status.connection,
+      messages: recentMessages(request.query.limit)
+    });
+  });
+
   app.get('/api/overview', auth, async (request, response) => {
     const status = getStatus();
     const settings = await readSettings().catch(() => null);
