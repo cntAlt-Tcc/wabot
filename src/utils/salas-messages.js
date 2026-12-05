@@ -155,6 +155,11 @@ export function resultado({ room, result }) {
   ].join('\n');
 }
 
+/** Comando em negrito+itálico, igual ao padrão dos outros menus. */
+function destaque(comando) {
+  return `*_${comando}_*`;
+}
+
 export function modoSemArgumento(prefix) {
   const modes = [
     '1. Apostado Sem Carregamento',
@@ -180,7 +185,7 @@ export function modoSemArgumento(prefix) {
       '╰╮ 🎮 Criação de Salas',
       TOP,
       '┃',
-      `┃ ⤷ "${prefix}sala [modo] [senha]"`,
+      `┃ ⤷ "${destaque(`${prefix}sala [modo] [senha]`)}"`,
       '┃',
       '┃ Exemplo:',
       `┃ ⤷ "${prefix}sala 1 1234"`,
@@ -198,19 +203,24 @@ export function menuSalas(prefix) {
   return [
     box('v$ync / Sistema de Salas'),
     '',
-    [TOP, '╰╮ 🎮 Criação de Salas', TOP, `┃⤷ ${prefix}sala [modo] [senha]`, BOTTOM].join('\n'),
+    [TOP, '╰╮ 🎮 Criação de Salas', TOP, `┃⤷ ${destaque(`${prefix}sala [modo] [senha]`)}`, BOTTOM].join('\n'),
     '',
     [
       TOP, '╰╮ ⚙️ Gerenciamento', TOP,
-      `┃⤷ ${prefix}go [sala]`,
-      `┃⤷ ${prefix}statussala [sala]`,
-      `┃⤷ ${prefix}jogadores [sala]`,
-      `┃⤷ ${prefix}kick [sala] [uid]`,
-      `┃⤷ ${prefix}encerrar [sala]`,
+      `┃⤷ ${destaque(`${prefix}go [sala]`)}`,
+      `┃⤷ ${destaque(`${prefix}statussala [sala]`)}`,
+      `┃⤷ ${destaque(`${prefix}jogadores [sala]`)}`,
+      `┃⤷ ${destaque(`${prefix}kick [sala] [uid]`)}`,
+      `┃⤷ ${destaque(`${prefix}encerrar [sala]`)}`,
       BOTTOM
     ].join('\n'),
     '',
-    [TOP, '╰╮ 📊 Resultados', TOP, `┃⤷ ${prefix}resultado [sala]`, `┃⤷ ${prefix}saldosalas`, BOTTOM].join('\n')
+    [
+      TOP, '╰╮ 📊 Resultados', TOP,
+      `┃⤷ ${destaque(`${prefix}resultado [sala]`)}`,
+      `┃⤷ ${destaque(`${prefix}saldosalas`)}`,
+      BOTTOM
+    ].join('\n')
   ].join('\n');
 }
 

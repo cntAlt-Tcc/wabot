@@ -196,7 +196,7 @@ function centered(text) {
 function header({ botName, ownerName, userName, time, ping }) {
   return [
     BOX_TOP,
-    centered(`*_${botName || 'WaBot'} / By ${ownerName || 'Dono'}_*`),
+    centered(`*_${botName || 'WaBot'}_*`),
     centered(`_${time || formatTime()} / ${userName || 'Usuário'} / Ping: ${ping || '—'}_`),
     BOX_BOTTOM
   ].join('\n');

@@ -52,7 +52,9 @@
 
   function applyStatus(data) {
     const status = data.status;
-    const badge = $('conn-badge');
+    const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
+
+const badge = $('conn-badge');
     badge.textContent = status.connection;
     badge.className = `badge badge-${status.connection}`;
 
@@ -105,14 +107,14 @@
     }
 
     if (data.images) {
-      for (const kind of ['menu', 'welcome', 'leave']) {
+      for (const kind of IMAGE_KINDS) {
         const status = $(`image-${kind}-status`);
         const clear = $(`image-${kind}-clear`);
         status.textContent = data.images[kind] ? 'Imagem configurada' : 'Sem imagem configurada';
         clear.disabled = !data.images[kind];
       }
     } else if (data.imageError) {
-      for (const kind of ['menu', 'welcome', 'leave']) {
+      for (const kind of IMAGE_KINDS) {
         $(`image-${kind}-status`).textContent = 'Não foi possível consultar';
       }
       setFeedback('images-feedback', `Falha ao consultar imagens: ${data.imageError}`, 'error');
@@ -250,7 +252,7 @@
     }
   });
 
-  for (const kind of ['menu', 'welcome', 'leave']) {
+  for (const kind of IMAGE_KINDS) {
     const upload = $(`image-${kind}-upload`);
     const clear = $(`image-${kind}-clear`);
     const input = $(`image-${kind}-file`);

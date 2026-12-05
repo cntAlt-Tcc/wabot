@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
-import { extractAudio, videoToAnimatedSticker } from '../src/utils/video-sticker.js';
+import { mediaDuration, toOpusOgg, toStickerWebp } from '../src/utils/video-sticker.js';
 
 async function makeVideo() {
   const dir = await mkdtemp(path.join(tmpdir(), 'wabot-test-'));
@@ -23,7 +23,7 @@ async function makeVideo() {
 test('converte vídeo em figurinha animada webp', async () => {
   const { dir, buffer } = await makeVideo();
   try {
-    const webp = await videoToAnimatedSticker(buffer);
+    const webp = await toStickerWebp(buffer);
     assert.equal(webp.subarray(0, 4).toString(), 'RIFF');
     assert.equal(webp.subarray(8, 12).toString(), 'WEBP');
     assert.ok(webp.length > 1000);
@@ -32,12 +32,21 @@ test('converte vídeo em figurinha animada webp', async () => {
   }
 });
 
-test('extrai o áudio do vídeo em m4a', async () => {
+test('extrai o áudio do vídeo em ogg/opus', async () => {
   const { dir, buffer } = await makeVideo();
   try {
-    const audio = await extractAudio(buffer);
-    assert.equal(audio.subarray(4, 8).toString(), 'ftyp');
+    const audio = await toOpusOgg(buffer);
+    assert.equal(audio.subarray(0, 4).toString(), 'OggS');
     assert.ok(audio.length > 500);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('mede a duração do vídeo com o próprio ffmpeg', async () => {
+  const { dir, buffer } = await makeVideo();
+  try {
+    assert.equal(await mediaDuration(buffer), 2);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

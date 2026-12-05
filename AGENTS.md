@@ -239,3 +239,33 @@ cada 10% (`[####....] 21/64 | 33%`) via `utils/progress.js` (`progressBar`,
 - `shouldYieldTo(lock, writtenAt)` só perde a posse para quem gravou **depois**
   do nosso write; leitura antiga (ou vazia) mantém a instância.
 - Boot tenta a trava a cada 3s (era 5s).
+
+## Figurinha com som (padrão do bhk-whatsapp-bot)
+
+- `prepareWAMessageMedia` devolve uma `proto.Message` inteira (`{ stickerMessage }` /
+  `{ audioMessage }`), não os campos soltos.
+- O payload nativo é montado em bytes: `audioStickerMessage` (134) → `message` (1) →
+  `stickerMessage` (26) → `audioMessage` (26). O `Message.encode` é parcheado para
+  devolver os bytes crus de `{ __crudo }` (inclusive dentro de `deviceSentMessage`).
+- Áudio da figurinha é **ogg/opus** (`audio/ogg; codecs=opus`), não m4a.
+- Sempre passe `seconds` e `ptt: false` para o Baileys não tentar medir/waveform.
+
+## Anti-link / anti-flood / anti-apagar
+
+- `src/utils/moderation.js` concentra `LINK_PATTERN`, `hasBlockedLink`, `hasMedia`
+  e `deletedPlan`. O anti-apagar guarda a mensagem inteira e **encaminha** mídia.
+- Admin do grupo e dono passam direto pelas regras; se o bot não for admin, ele
+  avisa uma vez a cada 10 min em vez de falhar em silêncio.
+
+## Imagens por menu
+
+- `IMAGE_KINDS`: `menu`, `menumemb`, `menuadm`, `menudono`, `menusalas`, `welcome`, `leave`.
+- `.fotomenu [menu|membros|admin|dono|salas]` (marcando a imagem) e `.fotomenu off <tipo>`.
+- Todo menu usa `sendMenu()` (`src/utils/menu-send.js`), que manda a imagem do seu tipo.
+
+## Salas: padrões
+
+- `auto_start_min` padrão **5** (migração em `settings.js` via `cupulaAutoStartMigrated`).
+- Nome da sala enviado à API: `By <botName> Team`.
+- Menus usam comando em `*_negrito itálico_*`.
+

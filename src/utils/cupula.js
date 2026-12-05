@@ -88,12 +88,10 @@ export function getAccount({ key } = {}) {
   return cupulaRequest('/api/account', { key });
 }
 
-export function createRoom({ modo, senha, autoStartMin, idempotencyKey }) {
-  return cupulaRequest('/api/rooms', {
-    method: 'POST',
-    body: { modo: Number(modo), senha: String(senha), auto_start_min: Number(autoStartMin) },
-    idempotencyKey
-  });
+export function createRoom({ modo, senha, autoStartMin, name, idempotencyKey }) {
+  const body = { modo: Number(modo), senha: String(senha), auto_start_min: Number(autoStartMin) };
+  if (name) body.name = String(name).slice(0, 60);
+  return cupulaRequest('/api/rooms', { method: 'POST', body, idempotencyKey });
 }
 
 export function startRoom(sessionId, { idempotencyKey } = {}) {

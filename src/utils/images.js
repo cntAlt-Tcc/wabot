@@ -1,7 +1,7 @@
 import { createDocument } from './document.js';
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-export const IMAGE_KINDS = ['menu', 'welcome', 'leave'];
+export const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
 
 const documents = new Map(IMAGE_KINDS.map(kind => [
   kind,

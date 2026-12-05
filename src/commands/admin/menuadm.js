@@ -1,17 +1,18 @@
 import { commandSections, menuDetails, renderMenu } from '../../utils/menu.js';
+import { sendMenu } from '../../utils/menu-send.js';
 
 export default {
   name: 'menuadm',
   description: 'Menu de comandos de administração',
   commands: ['menuadm', 'menuadmin'],
   usage: '{prefix}menuadm',
-  handle: async ({ reply, prefix, settings, registry, pushName, message }) => {
-    await reply(renderMenu({
+  handle: async ({ send, reply, prefix, settings, registry, pushName, message }) => {
+    const caption = renderMenu({
       botName: settings.botName,
-      ownerName: settings.ownerName,
       ...menuDetails({ pushName, message }),
       prefix,
       sections: commandSections(registry, 'admin', prefix)
-    }));
+    });
+    await sendMenu({ send, reply, kind: 'menuadm', caption, message });
   }
 };

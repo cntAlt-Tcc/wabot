@@ -36,14 +36,14 @@ test.beforeEach(() => {
 
 test('envia a API Key no header X-API-Key e a Idempotency-Key', async () => {
   nextResponse = { status: 200, body: { room_id: '123', session_id: 'sess-1' }, headers: {} };
-  await cupula.createRoom({ modo: 1, senha: '1234', autoStartMin: 30, idempotencyKey: 'abc' });
+  await cupula.createRoom({ modo: 1, senha: '1234', autoStartMin: 5, name: 'By WaBot Team', idempotencyKey: 'abc' });
 
   const [request] = seen;
   assert.equal(request.method, 'POST');
   assert.equal(request.url, '/api/rooms');
   assert.equal(request.headers['x-api-key'], 'chave-de-teste');
   assert.equal(request.headers['idempotency-key'], 'abc');
-  assert.deepEqual(request.body, { modo: 1, senha: '1234', auto_start_min: 30 });
+  assert.deepEqual(request.body, { modo: 1, senha: '1234', auto_start_min: 5, name: 'By WaBot Team' });
 });
 
 test('traduz os erros da API e guarda o status', async () => {
