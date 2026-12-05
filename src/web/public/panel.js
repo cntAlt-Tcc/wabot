@@ -7,6 +7,9 @@
     busy: false
   };
 
+  // Precisa existir para todo o painel: o laço de upload usa antes de applyStatus rodar.
+  const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
+
   function formatDuration(seconds) {
     const total = Math.max(0, Math.floor(seconds || 0));
     const days = Math.floor(total / 86400);
@@ -52,9 +55,8 @@
 
   function applyStatus(data) {
     const status = data.status;
-    const IMAGE_KINDS = ['menu', 'menumemb', 'menuadm', 'menudono', 'menusalas', 'welcome', 'leave'];
 
-const badge = $('conn-badge');
+    const badge = $('conn-badge');
     badge.textContent = status.connection;
     badge.className = `badge badge-${status.connection}`;
 
