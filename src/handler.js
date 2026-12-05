@@ -319,6 +319,7 @@ async function handleMessage(sock, message) {
   const isGroup = isGroupJid(jid);
   const identities = resolveSender(message);
   const metadata = isGroup ? await getGroupMetadata(sock, jid) : null;
+  const pushName = message.pushName || '';
   noteRecentMessage({
     chatJid: jid,
     chatName: isGroup ? (metadata?.subject || 'Grupo') : (pushName || identities.number || jidNumber(jid)),
@@ -352,7 +353,7 @@ async function handleMessage(sock, message) {
   const registry = await getRegistry();
   const context = buildContext({
     sock, message, jid, isGroup, identities, metadata, settings, registry,
-    text, pushName: message.pushName, isAdmin, isOwner
+    text, pushName, isAdmin, isOwner
   });
 
   const result = await dispatchCommand({ text, registry, context, logger });
