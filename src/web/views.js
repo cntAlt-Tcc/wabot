@@ -92,7 +92,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#e8e8ea" />
   <title>${escapeHtml(botName)} · Painel</title>
-  <link rel="stylesheet" href="/static/panel.css?v=8" />
+  <link rel="stylesheet" href="/static/panel.css?v=9" />
 </head>
 <body>
 <div class="app">
@@ -109,7 +109,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
       <button data-target="config"><span class="ico">⚙</span>Configurações</button>
       <button data-target="imagens"><span class="ico">▣</span>Imagens</button>
       <button data-target="ferramentas"><span class="ico">✦</span>Ferramentas</button>
-      <button data-target="logs"><span class="ico">≡</span>Logs</button>
+      <button data-target="logs-panel"><span class="ico">≡</span>Logs</button>
     </nav>
     <div class="promo">
       <strong>Status do bot</strong>
@@ -292,7 +292,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
       <p class="hint">Limite: 2 MB por imagem. Pelo WhatsApp: <code>.fotomenu menu</code>, <code>.fotomenu membros</code>, <code>.fotomenu admin</code>, <code>.fotomenu dono</code>, <code>.fotomenu salas</code> marcando a imagem.</p>
     </section>
 
-    <section class="panel storage" id="logs">
+    <section class="panel storage" id="logs-panel">
       <div class="panel-head">
         <h2>Logs</h2>
         <div class="table-actions">
@@ -325,7 +325,7 @@ export function panelPage({ botName = 'WaBot' } = {}) {
   <button data-target="conexao">⌁<small>Conectar</small></button>
   <button data-target="grupos">▥<small>Grupos</small></button>
   <button data-target="ferramentas">✦<small>Tools</small></button>
-  <button data-target="logs">≡<small>Logs</small></button>
+  <button data-target="logs-panel">≡<small>Logs</small></button>
 </nav>
 
 <script src="/static/panel.js?v=10"></script>

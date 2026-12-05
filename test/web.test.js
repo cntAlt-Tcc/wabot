@@ -274,3 +274,11 @@ test('POST /api/tools/groups/leave recusa jid que não é grupo', async () => {
   const body = await response.json();
   assert.equal(body.ok, false);
 });
+
+test('/painel não repete ids (getElementById pega o primeiro)', async () => {
+  const { cookie } = await login();
+  const html = await (await get('/painel', cookie)).text();
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map(match => match[1]);
+  const duplicated = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
+  assert.deepEqual(duplicated, [], 'ids duplicados quebram o painel (logs fora da caixa)');
+});
