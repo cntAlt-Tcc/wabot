@@ -46,6 +46,15 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
     metadataOnly: false,
     // Leituras que devem estourar o tempo do cliente.
     hangNextReads: 0,
+    // Próximas N requisições (qualquer rota) respondem 500.
+    failNextRequests: 0,
+    // PUT sempre 500 (servidor com update quebrado).
+    failPut: false,
+    // POST /storage/folders sempre 500, mesmo quando a pasta já existe.
+    failFolderCreate: false,
+    // Escritas simultâneas no servidor (para provar que o cliente serializa).
+    concurrentWrites: 0,
+    maxConcurrentWrites: 0,
     // GET devolve conteúdo que nunca bate com o gravado.
     bogusRead: false,
     // Aceita também POST /api/files (rota legada sem /storage).
@@ -64,6 +73,13 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
     const fail = (status, code, message) => send(status, { success: false, data: null, error: { code, message } });
 
     if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs));
+
+    if (state.failNextRequests > 0) {
+      state.failNextRequests -= 1;
+      state.failures += 1;
+      fail(500, 'internal_error', 'Erro interno do servidor.');
+      return;
+    }
 
     const auth = request.headers.authorization || '';
     if (state.expireNextRequest) {
@@ -89,6 +105,11 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
 
     if (pathname === '/storage/folders' && request.method === 'POST') {
       const body = await readBody(request);
+      if (state.failFolderCreate) {
+        state.failures += 1;
+        fail(500, 'internal_error', 'Erro interno do servidor.');
+        return;
+      }
       if (!body.path) {
         fail(400, 'missing_path', 'Caminho não informado.');
         return;
@@ -126,6 +147,10 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
 
     if ((pathname === '/storage/files' || (state.legacyRoutes && pathname === '/files')) && request.method === 'POST') {
       const body = await readBody(request);
+      state.concurrentWrites += 1;
+      state.maxConcurrentWrites = Math.max(state.maxConcurrentWrites, state.concurrentWrites);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      try {
       if (state.hangNextWrites > 0) {
         state.hangNextWrites -= 1;
         await new Promise(resolve => setTimeout(resolve, state.hangMs));
@@ -153,6 +178,9 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
       files.set(path, content);
       state.writes += 1;
       send(201, { success: true, data: { path, size: content.length }, error: null });
+      } finally {
+        state.concurrentWrites -= 1;
+      }
       return;
     }
 
@@ -190,6 +218,15 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
 
       if (request.method === 'PUT') {
         const body = await readBody(request);
+        state.concurrentWrites += 1;
+        state.maxConcurrentWrites = Math.max(state.maxConcurrentWrites, state.concurrentWrites);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        try {
+        if (state.failPut) {
+          state.failures += 1;
+          fail(500, 'internal_error', 'Erro interno do servidor.');
+          return;
+        }
         if (state.hangNextWrites > 0) {
           state.hangNextWrites -= 1;
           await new Promise(resolve => setTimeout(resolve, state.hangMs));
@@ -212,6 +249,9 @@ export async function startFakeApi({ token = TEST_TOKEN, delayMs = 0 } = {}) {
         files.set(path, content);
         state.writes += 1;
         ok({ path, size: content.length });
+        } finally {
+          state.concurrentWrites -= 1;
+        }
         return;
       }
 
