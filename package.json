@@ -2,7 +2,7 @@
   "name": "wabot",
   "version": "1.0.0",
   "private": true,
-  "description": "Bot de WhatsApp para hospedagem gratuita (Render), com estado 100% persistido na API apifile.",
+  "description": "Bot de WhatsApp para hospedagem gratuita (Render), com estado 100% persistido na v$ync Data API.",
   "type": "module",
   "main": "src/index.js",
   "scripts": {

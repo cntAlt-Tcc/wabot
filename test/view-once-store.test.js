@@ -4,8 +4,7 @@ import { startFakeApi } from './fake-api.js';
 
 const api = await startFakeApi();
 process.env.CONFIG_STORAGE_API_URL = api.url;
-process.env.CONFIG_STORAGE_USERNAME = 'teste';
-process.env.CONFIG_STORAGE_PASSWORD = 'senha-teste';
+process.env.CONFIG_STORAGE_TOKEN = api.token;
 
 const { getViewOnceMedia, saveViewOnceMedia } = await import('../src/utils/view-once-store.js');
 
