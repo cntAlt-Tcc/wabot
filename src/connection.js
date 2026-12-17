@@ -105,7 +105,7 @@ async function getAuth() {
     authReady = auth.getState().then(state => {
       const numero = state.creds?.me?.id?.split(':')[0]?.split('@')[0] || null;
       logger.info(
-        `Estado de autenticação carregado da API apifile (registrado=${Boolean(state.creds?.registered)}` +
+        `Estado de autenticação carregado da API de armazenamento (registrado=${Boolean(state.creds?.registered)}` +
         `${numero ? `, número=${numero}` : ''})`
       );
       if (!state.creds?.registered) {

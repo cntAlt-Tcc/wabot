@@ -1,6 +1,6 @@
 # WaBot
 
-Bot de WhatsApp feito para rodar **de graça no Render** (plano free) e guardar **todo o estado na sua API de arquivos (apifile)** — porque o disco do Render é efêmero.
+Bot de WhatsApp feito para rodar **de graça no Render** (plano free) e guardar **todo o estado na sua API de dados (v$ync Data API)** — porque o disco do Render é efêmero.
 
 A ideia é a mesma do seu bot de Discord: um único processo Node que fica online 24/7, recebe um ping externo para não dormir, e grava tudo na pasta `/wabot` da API. Se o Render reiniciar, o bot volta conectado sozinho porque a sessão do WhatsApp está salva na API.
 
@@ -57,12 +57,11 @@ Layout na pasta `/wabot`:
 
    | Variável | Obrigatória | O que é |
    | --- | --- | --- |
-   | `CONFIG_STORAGE_USERNAME` | sim | usuário da sua API apifile |
-   | `CONFIG_STORAGE_PASSWORD` | sim | senha da sua API apifile |
+   | `CONFIG_STORAGE_TOKEN` | sim | token `vs_live_...` da v$ync Data API |
    | `CONFIG_PANEL_PASSWORD` | sim | senha do `/painel` (mín. 8 caracteres) |
    | `CONFIG_SESSION_SECRET` | recomendado | segredo do cookie de sessão |
    | `CONFIG_OWNER_NUMBER` | recomendado | seu número (DDI+DDD+número), dono inicial |
-   | `CONFIG_STORAGE_API_URL` | não | padrão `https://apifile.netlify.app` |
+   | `CONFIG_STORAGE_API_URL` | não | padrão `https://vsync-datacenter.onrender.com` (o `/api` é adicionado sozinho) |
    | `CONFIG_STORAGE_ROOT` | não | padrão `/wabot` |
    | `CONFIG_BOT_NAME` / `CONFIG_OWNER_NAME` / `CONFIG_PREFIX` | não | padrão `WaBot` / `Dono` / `/` |
 
@@ -140,33 +139,43 @@ Abra `http://localhost:3000/painel`.
 npm test
 ```
 
-Os testes sobem uma **API apifile falsa** em memória (`test/fake-api.js`) e exercitam o cliente de armazenamento, o estado de autenticação remoto, o roteador de comandos, o carregamento dos comandos e as rotas do painel (login, status, configurações, logs, keep-alive).
+Os testes sobem uma **v$ync Data API falsa** em memória (`test/fake-api.js`) e exercitam o cliente de armazenamento, o estado de autenticação remoto, o roteador de comandos, o carregamento dos comandos e as rotas do painel (login, status, configurações, logs, keep-alive).
 
-## Se o armazenamento reclamar (erro 404)
+## Armazenamento (v$ync Data API)
 
-Abra o painel e clique em **Testar armazenamento** no cartão *Armazenamento (apifile)*. Ele grava, lê de volta, compara e apaga um arquivo, mostrando o passo que falhou e a URL usada.
+O bot grava tudo em `https://vsync-datacenter.onrender.com` sob `/wabot` usando um
+token `vs_live_...` (`CONFIG_STORAGE_TOKEN`). O token é criado uma vez em
+`POST /api/account/tokens` (pelo painel da v$ync ou por curl) e **não pode ser
+recuperado depois** — guarde-o no Render.
 
-O cliente já se adapta sozinho às variações da API:
+Abra o painel e clique em **Testar armazenamento**: ele grava, lê de volta,
+compara, atualiza, apaga e consulta o limite do plano, mostrando o passo que
+falhou.
 
-- tenta a URL do arquivo em três formas — `/api/files//wabot/x` (mantém a barra inicial no parâmetro), `/api/files/%2Fwabot%2Fx` e `/api/files/wabot/x` — e guarda qual funcionou;
-- **depois de criar**, lê o arquivo de volta para confirmar que ele é alcançável; se não for, cria com o outro formato de `path`. Sem isso, criar funcionava e atualizar dava 404, porque a API guarda o path exatamente como recebeu;
-- tenta criar arquivo/pasta nas rotas com e sem barra final;
-- se a API recusar subpastas, passa a gravar tudo achatado em `/wabot` (`auth_creds.json`, `config.json`, ...), e a linha *Formato de URL* do painel mostra `layout plano`;
-- a leitura aceita as duas formas de resposta: texto puro ou `data.content` (o formato que o bot do Discord usa com esta API); se o host devolver só metadados (`chunks`), o conteúdo é baixado por `/api/download/{path}`;
-- a conferência depois de gravar é só diagnóstico: se ela não bater, o arquivo continua gravado e o painel mostra o aviso em `verifyError`.
+Como o cliente fala com a API:
 
-Se o teste falhar em todos os passos, o problema é credencial ou permissão da API, não o bot: confira `CONFIG_STORAGE_USERNAME`, `CONFIG_STORAGE_PASSWORD` e se o usuário consegue criar arquivos em `/wabot` pelo site da apifile.
+- toda resposta vem no envelope `{ success, data, error }`; erro traz
+  `(status)` e o `code` na mensagem (`(401): invalid_api_token`);
+- `PUT /api/storage/files/{path}` atualiza; 404 significa "não existe" e o
+  cliente cria com `POST /api/storage/files` (se o POST disser que já existe,
+  volta para o PUT);
+- as pastas são criadas antes da primeira gravação (`POST /api/storage/folders`);
+- leitura aceita `data.content`, `data` cru ou `data.json`; se o host devolver
+  só metadados, o conteúdo é baixado por `/api/storage/download/{path}`;
+- GET/PUT/DELETE/POST são repetidos uma vez em estouro de tempo (host hibernando);
+- **não há fatiamento**: a API aceita até 100 MiB por arquivo (limite do plano,
+  lido em `/api/account/status`), então `pre-key.json` e afins vão inteiros.
 
-### Arquivo grande (erro 413)
+### Token inválido (401)
 
-A API limita o tamanho de cada arquivo. O `pre-key.json` do Baileys nasce com dezenas de KB e estourava esse limite, derrubando a sessão. O bot resolve sozinho:
+`invalid_api_token` significa token revogado ou digitado errado. Gere outro em
+`POST /api/account/tokens` e atualize `CONFIG_STORAGE_TOKEN` no Render. Não existe
+login nem senha: o token é a única credencial.
 
-1. mede o limite no boot (testando 1 KB, 2 KB, 4 KB... até a API recusar) e guarda o resultado em `/wabot/limits.json`;
-2. a partir daí, todo documento maior que o limite é gravado em partes (`pre-key.json.part0`, `.part1`, ...) e o arquivo original vira um manifesto;
-3. na leitura as partes são remontadas, então o Baileys nem percebe;
-4. se a API recusar mesmo assim, o limite é reduzido pela metade e a gravação é refeita.
+### Cota (413)
 
-O painel mostra o limite medido na linha *Formato de URL* (ex.: `absoluta (%2F...) · pastas · ~3686B/arquivo`). Se aparecer `tempo esgotado`, aumente `CONFIG_STORAGE_TIMEOUT_MS` — 3000 ms é pouco para uma API que grava em outro serviço; use 15000.
+`quota_exceeded` = conta cheia; `file_too_large` = arquivo acima do plano. Apague
+arquivos antigos (`GET /api/storage/tree` mostra tudo) ou aumente a cota.
 
 ## Limites e avisos
 

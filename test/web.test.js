@@ -4,8 +4,8 @@ import { startFakeApi } from './fake-api.js';
 
 const api = await startFakeApi();
 process.env.CONFIG_STORAGE_API_URL = api.url;
-process.env.CONFIG_STORAGE_USERNAME = 'teste';
-process.env.CONFIG_STORAGE_PASSWORD = 'senha-teste';
+process.env.CONFIG_STORAGE_TOKEN = api.token;
+
 process.env.CONFIG_PANEL_PASSWORD = 'senha-do-painel';
 process.env.CONFIG_SESSION_SECRET = 'segredo-de-teste';
 process.env.CONFIG_OWNER_NUMBER = '5511999999999';

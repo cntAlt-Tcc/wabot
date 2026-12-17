@@ -12,10 +12,8 @@ services:
       - key: NODE_VERSION
         value: "22.12.0"
       - key: CONFIG_STORAGE_API_URL
-        value: https://apifile.netlify.app
-      - key: CONFIG_STORAGE_USERNAME
-        sync: false
-      - key: CONFIG_STORAGE_PASSWORD
+        value: https://vsync-datacenter.onrender.com
+      - key: CONFIG_STORAGE_TOKEN
         sync: false
       - key: CONFIG_STORAGE_ROOT
         value: /wabot

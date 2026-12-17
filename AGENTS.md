@@ -4,13 +4,14 @@
 
 Bot de WhatsApp (Baileys 7, ESM) que roda como processo longo no **Render free**.
 Um único processo Express serve o painel web e mantém o socket do WhatsApp.
-**Todo** estado persistente vive na API apifile (Telegram por baixo) em `/wabot`,
-porque o disco do Render é efêmero. Não existe banco local.
+**Todo** estado persistente vive na v$ync Data API
+(`https://vsync-datacenter.onrender.com/api`) em `/wabot`, porque o disco do
+Render é efêmero. Não existe banco local.
 
 ## Comandos
 
 - `npm start` — sobe `src/index.js` (Express + socket do WhatsApp).
-- `npm test` — suíte `node --test` com uma API apifile falsa (`test/fake-api.js`).
+- `npm test` — suíte `node --test` com uma v$ync Data API falsa (`test/fake-api.js`).
 - `node --check src/<arquivo>.js` — checagem de sintaxe rápida.
 
 ## Arquitetura
@@ -19,37 +20,29 @@ porque o disco do Render é efêmero. Não existe banco local.
   trata `SIGTERM`/`SIGINT` gravando tudo antes de sair.
 - `src/config.js` — env + defaults. `validateConfig()` falha rápido se faltar
   credencial de armazenamento ou senha do painel.
-- `src/storage.js` — cliente da apifile. `request()` centraliza timeout
-  (`CONFIG_STORAGE_TIMEOUT_MS`), retry de GET e renovação em 401. `login()` é
-  single-flight: sem isso o boot dispara dezenas de logins e todos estouram
-  juntos num host frio. **Nunca** chame `fetch` para a API fora daqui.
-  Contrato: a API grava a chave exatamente como veio no body (`/wabot/x`) e
-  o GET/PUT usa o path da URL. Em produção isso deu "arquivo existe mas 404":
-  criar funcionava (POST) e atualizar não (PUT), porque nenhuma URL alcançava
-  a chave. Por isso `fileUrlForms()` tem três formas — `/api/files//wabot/x`
-  (barra dupla, mantém a barra inicial), `%2Fwabot%2Fx` e `wabot/x` — e
-  `createAndVerify()` lê o arquivo de volta depois de criar para descobrir
-  qual funciona, trocando o formato do body se necessário. `fileOperation()`
-  percorre as formas e memoriza a que respondeu; `createFile()` e `ensureFolder()` tentam as rotas com e sem barra
-  final; e `ensureFolderTree()` cria a cadeia de pastas antes de gravar. Se o
-  host recusar subpastas, `writeFile()` cai para o layout plano
-  (`/wabot/auth_creds.json`) e `readFile()` procura nos dois layouts.
-  O GET devolve o texto dentro de `data.content` — é o que o bot do Discord
-  (`cntAlt-Tcc/Anti-Raid`, que roda em produção com esta API) faz em
-  `parseJsonContent`: `value.content`, depois `value.data`. Comparar a
-  resposta crua com o que foi gravado dá falso negativo. Se vier só metadados
-  com `chunks`, `textOf()` baixa por `/api/download/{path}`.
-  A conferência pós-criação **não bloqueia** a gravação: se ela falhar, o
-  arquivo existe e o aviso vai para `storageStatus.verifyError`.
-  `POST /api/storage/test` faz o round-trip completo (gravar, ler, atualizar,
-  reler, apagar) e é a primeira coisa a rodar quando aparecer erro.
-- A API recusa arquivo grande com 413 (o `pre-key.json` do Baileys passa de
-  60 KB). `detectLimit()` mede o teto no boot (1 KB dobrando até falhar) e
-  guarda em `/wabot/limits.json`; `writeFile()` fatia o conteúdo em
-  `<nome>.<geração>.partN`, grava o manifesto no arquivo original por último
-  (a geração nova só vale depois disso) e apaga a geração anterior;
-  `readFile()` remonta. Um 413 em produção reduz o teto pela metade e refaz a gravação.
-  Nunca grave documento grande com `writeRaw()` — ele não fatia.
+- `src/storage.js` — cliente da v$ync Data API. **Nunca** chame `fetch` para a
+  API fora daqui. Contrato (docs em `vsync-data-api (3).md`):
+  - credencial é token `vs_live_...` em `Authorization: Bearer`
+    (`CONFIG_STORAGE_TOKEN`, sem login/senha; `config.storage.token`);
+  - toda resposta é `{ success, data, error }` — `request()` devolve `data` e
+    transforma `error` em `Error` com `.status`/`.code` e `(status)` na mensagem
+    (o resto do código procura `(404)`);
+  - caminho: `storagePath('x')` → `/wabot/x`; `encodePath()` codifica só os
+    segmentos, então as barras continuam barras;
+  - escrita: `PUT /api/storage/files/{path}`; 404 → cria pasta
+    (`ensureFolderTree`) e `POST /api/storage/files`; 409 no POST → volta ao PUT;
+  - leitura: aceita `data.content`, `data` cru e `data.json`; sem conteúdo no
+    GET cai para `/api/storage/download/{path}`;
+  - retry uma vez em estouro de tempo para GET/PUT/DELETE/POST (host hiberna;
+    POST repetido volta 409, que já é tratado);
+  - 401 (`invalid_api_token`) não tem renovação: a mensagem manda conferir
+    `CONFIG_STORAGE_TOKEN`;
+  - **não existe fatiamento**: a API aceita até 100 MiB por arquivo. O antigo
+    esquema de `.partN`/manifesto da apifile foi removido junto com
+    `urlForm`/`layout plano`;
+  - `detectLimit()` lê `limits.maxUploadBytes` em `/api/account/status` (o
+    painel mostra esse valor); `POST /api/storage/test` faz o round-trip
+    completo (gravar, ler, atualizar, reler, apagar, medir limite).
 - `src/remote-auth-state.js` — `AuthenticationState` do Baileys persistido na
   API. Credenciais em `auth/creds.json`; chaves agrupadas por categoria em
   `auth/keys/<tipo>.json`. Gravações são agrupadas (debounce) porque o

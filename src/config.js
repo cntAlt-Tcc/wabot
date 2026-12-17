@@ -8,6 +8,14 @@ function onlyDigits(value) {
   return String(value || '').replace(/\D/g, '');
 }
 
+// A apifile morreu: se a env antiga continuar no Render, o bot ignoraria a troca
+// e tentaria um host que não existe mais.
+function storageApiUrl() {
+  const raw = trimTrailingSlash(process.env.CONFIG_STORAGE_API_URL || '');
+  if (!raw || /apifile\.netlify\.app/i.test(raw)) return 'https://vsync-datacenter.onrender.com';
+  return raw;
+}
+
 const config = {
   port: Number(process.env.PORT || 3000),
   publicUrl: trimTrailingSlash(process.env.CONFIG_PUBLIC_URL),
@@ -16,9 +24,10 @@ const config = {
     secret: process.env.CONFIG_SESSION_SECRET || process.env.CONFIG_PANEL_PASSWORD || ''
   },
   storage: {
-    apiUrl: trimTrailingSlash(process.env.CONFIG_STORAGE_API_URL || 'https://apifile.netlify.app'),
-    username: process.env.CONFIG_STORAGE_USERNAME?.trim(),
-    password: process.env.CONFIG_STORAGE_PASSWORD?.trim(),
+    // v$ync Data API: a base pode vir com ou sem o sufixo /api.
+    apiUrl: storageApiUrl(),
+    // Token `vs_live_...` criado em POST /api/account/tokens (o valor aparece uma vez só).
+    token: (process.env.CONFIG_STORAGE_TOKEN || process.env.VSYNC_API_TOKEN || '').trim(),
     // Toda a persistência do bot vive nesta pasta remota (o disco do Render é efêmero).
     root: trimTrailingSlash(process.env.CONFIG_STORAGE_ROOT || '/wabot'),
     timeoutMs: Number(process.env.CONFIG_STORAGE_TIMEOUT_MS || 15000)
@@ -37,8 +46,7 @@ const config = {
 
 function validateConfig() {
   const missing = [];
-  if (!config.storage.username) missing.push('CONFIG_STORAGE_USERNAME');
-  if (!config.storage.password) missing.push('CONFIG_STORAGE_PASSWORD');
+  if (!config.storage.token) missing.push('CONFIG_STORAGE_TOKEN');
   if (!config.panel.password) missing.push('CONFIG_PANEL_PASSWORD');
 
   if (missing.length > 0) {

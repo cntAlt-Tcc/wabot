@@ -4,8 +4,7 @@ import { startFakeApi } from './fake-api.js';
 
 const api = await startFakeApi();
 process.env.CONFIG_STORAGE_API_URL = api.url;
-process.env.CONFIG_STORAGE_USERNAME = 'teste';
-process.env.CONFIG_STORAGE_PASSWORD = 'senha-teste';
+process.env.CONFIG_STORAGE_TOKEN = api.token;
 
 const storage = await import('../src/storage.js');
 const storageModule = storage.default;
@@ -26,7 +25,7 @@ test('readJsonDocument devolve o fallback quando o arquivo não existe', async (
   assert.deepEqual(missing, { ok: false });
 });
 
-test('writeFile cria o arquivo via POST quando o PUT retorna 404', async () => {
+test('writeFile cria via POST quando o PUT retorna 404', async () => {
   const before = api.state.writes;
   await storageModule.writeFile('grupos/novo.json', JSON.stringify({ grupo: true }));
   assert.equal(api.state.writes, before + 1);
@@ -34,41 +33,17 @@ test('writeFile cria o arquivo via POST quando o PUT retorna 404', async () => {
   assert.ok(api.folders.has('/wabot/grupos'), 'a pasta pai deveria ter sido criada');
 });
 
+test('writeFile atualiza pelo PUT quando o arquivo já existe', async () => {
+  await storageModule.writeFile('atualiza.json', 'v1');
+  const before = api.state.writes;
+  await storageModule.writeFile('atualiza.json', 'v2');
+  assert.equal(api.state.writes, before + 1);
+  assert.equal(await storageModule.readFile('atualiza.json'), 'v2');
+});
+
 test('ensureRootFolder cria a pasta raiz', async () => {
   await storageModule.ensureRootFolder();
   assert.ok(api.folders.has('/wabot'));
-});
-
-test('um 401 renova o token e repete a leitura', async () => {
-  await storageModule.readJsonDocument('config.json', {});
-  const loginsBefore = api.state.logins;
-  api.state.expireNextRequest = true;
-
-  const document = await storageModule.readJsonDocument('config.json', {});
-  assert.equal(document.prefix, '/');
-  assert.ok(api.state.logins > loginsBefore, 'deveria ter feito login de novo');
-});
-
-test('login é single-flight: leituras concorrentes usam um único POST', async () => {
-  // Uma nova instância do módulo começa sem token em cache.
-  const fresh = (await import('../src/storage.js?singleflight=1')).default;
-  const loginsBefore = api.state.logins;
-
-  await Promise.all(Array.from({ length: 10 }, () => fresh.readJsonDocument('config.json', {})));
-
-  assert.equal(api.state.logins - loginsBefore, 1, 'só um login deveria acontecer');
-});
-
-test('funciona quando o host só aceita a forma codificada do caminho', async () => {
-  const fresh = (await import('../src/storage.js?encoded=1')).default;
-  api.state.rejectForm = 'plain';
-  try {
-    await fresh.writeFile('forma/encoded.json', JSON.stringify({ ok: true }));
-    const document = await fresh.readJsonDocument('forma/encoded.json', {});
-    assert.deepEqual(document, { ok: true });
-  } finally {
-    api.state.rejectForm = null;
-  }
 });
 
 test('cria a cadeia de pastas antes de gravar arquivos aninhados', async () => {
@@ -85,157 +60,77 @@ test('deleteFile devolve null quando o arquivo não existe', async () => {
   assert.equal(api.files.has('/wabot/apagar.json'), false);
 });
 
-test('grava e lê quando o host guarda o path exatamente como recebeu', async () => {
-  api.state.rawPaths = true;
-  const fresh = (await import('../src/storage.js?raw=1')).default;
+test('grava conteúdo grande numa requisição só (a API fatia sozinha)', async () => {
+  const big = JSON.stringify({ keys: Array.from({ length: 3000 }, (_, i) => `chave-${i}-${'x'.repeat(30)}`) });
+  assert.ok(big.length > 100_000, 'o teste precisa de conteúdo grande');
+
+  await storageModule.writeFile('auth/keys/pre-key.json', big);
+
+  assert.equal(api.files.get('/wabot/auth/keys/pre-key.json'), big, 'sem manifesto de partes');
+  assert.equal([...api.files.keys()].filter(key => key.includes('.part')).length, 0);
+  assert.equal(await storageModule.readFile('auth/keys/pre-key.json'), big);
+});
+
+test('lê quando a API devolve o conteúdo cru no data', async () => {
+  await storageModule.writeFile('cru.json', '{"a":1}');
+  api.state.contentShape = 'raw';
   try {
-    await fresh.writeFile('cru/teste.json', '{"a":1}');
-    assert.ok(api.files.has('/wabot/cru/teste.json'), 'chave deveria manter a barra inicial');
-    const document = await fresh.readJsonDocument('cru/teste.json', {});
-    assert.deepEqual(document, { a: 1 }, 'a leitura precisa achar o mesmo arquivo gravado');
+    assert.equal(await storageModule.readFile('cru.json'), '{"a":1}');
   } finally {
-    api.state.rawPaths = false;
+    api.state.contentShape = 'content';
   }
 });
 
-test('cai para o layout plano quando o host não aceita subpastas', async () => {
-  api.state.noFolders = true;
-  const fresh = (await import('../src/storage.js?flat=1')).default;
+test('lê quando a API devolve o conteúdo no campo json', async () => {
+  await storageModule.writeFile('json-campo.json', '{"a":1}');
+  api.state.contentShape = 'json';
   try {
-    await fresh.writeFile('auth/creds.json', '{"registered":true}');
-    assert.ok(api.files.has('/wabot/auth_creds.json'), 'deveria gravar achatado na raiz');
-    const document = await fresh.readJsonDocument('auth/creds.json', {});
-    assert.deepEqual(document, { registered: true }, 'a leitura deve usar o mesmo layout');
+    assert.deepEqual(JSON.parse(await storageModule.readFile('json-campo.json')), { a: 1 });
   } finally {
-    api.state.noFolders = false;
+    api.state.contentShape = 'content';
   }
 });
 
-test('fatia documentos maiores que o limite da API', async () => {
-  api.state.maxBytes = 4096;
-  const fresh = (await import('../src/storage.js?chunk=1')).default;
-  try {
-    const big = JSON.stringify({ keys: Array.from({ length: 300 }, (_, i) => `chave-${i}-${'x'.repeat(30)}`) });
-    assert.ok(big.length > 8000, 'o teste precisa de conteúdo grande');
-
-    await fresh.writeFile('auth/keys/pre-key.json', big);
-
-    const manifest = JSON.parse(api.files.get('/wabot/auth/keys/pre-key.json'));
-    assert.ok(manifest.__wabot_chunks > 1, 'deveria virar um manifesto com partes');
-    assert.ok(
-      [...api.files.keys()].some(key => /pre-key\.json\.[a-z0-9]+\.part0$/.test(key)),
-      'deveria existir a primeira parte da geração atual'
-    );
-
-    assert.equal(await fresh.readFile('auth/keys/pre-key.json'), big);
-
-    const restarted = (await import('../src/storage.js?chunk2=1')).default;
-    assert.equal(await restarted.readFile('auth/keys/pre-key.json'), big, 'outro processo lê o mesmo conteúdo');
-  } finally {
-    api.state.maxBytes = 0;
-  }
-});
-
-test('reduz as partes quando o limite em cache está errado', async () => {
-  api.state.maxBytes = 2048;
-  api.files.set('/wabot/limits.json', JSON.stringify({ maxBytes: 100000 }));
-  const fresh = (await import('../src/storage.js?heal=1')).default;
-  try {
-    const big = 'y'.repeat(9000);
-    await fresh.writeFile('grande.json', big);
-    assert.equal(await fresh.readFile('grande.json'), big);
-  } finally {
-    api.state.maxBytes = 0;
-  }
-});
-
-test('apagar documento fatiado remove as partes', async () => {
-  api.state.maxBytes = 2048;
-  const fresh = (await import('../src/storage.js?del=1')).default;
-  try {
-    const big = 'z'.repeat(5000);
-    await fresh.writeFile('apagar-grande.json', big);
-    assert.ok([...api.files.keys()].some(key => key.startsWith('/wabot/apagar-grande.json.')));
-    await fresh.deleteFile('apagar-grande.json');
-    assert.equal(api.files.has('/wabot/apagar-grande.json'), false);
-    assert.equal([...api.files.keys()].filter(key => key.startsWith('/wabot/apagar-grande.json.')).length, 0);
-  } finally {
-    api.state.maxBytes = 0;
-  }
-});
-
-test('troca de geração não mistura conteúdo e limpa as partes antigas', async () => {
-  api.state.maxBytes = 2048;
-  const fresh = (await import('../src/storage.js?gen=1')).default;
-  try {
-    await fresh.writeFile('geracao.json', 'a'.repeat(6000));
-    await fresh.writeFile('geracao.json', 'b'.repeat(5000));
-
-    const parts = [...api.files.keys()].filter(key => key.startsWith('/wabot/geracao.json.'));
-    assert.equal(new Set(parts).size, parts.length);
-    assert.ok(parts.length > 0);
-    assert.equal(parts.filter(key => key.endsWith('.part0')).length, 1, 'só uma geração ativa');
-    assert.equal(await fresh.readFile('geracao.json'), 'b'.repeat(5000));
-
-    await fresh.writeFile('geracao.json', 'curto');
-    assert.equal(await fresh.readFile('geracao.json'), 'curto');
-    assert.equal(
-      [...api.files.keys()].filter(key => key.startsWith('/wabot/geracao.json.')).length,
-      0,
-      'arquivo pequeno deveria apagar as partes'
-    );
-  } finally {
-    api.state.maxBytes = 0;
-  }
-});
-
-test('acha a URL certa quando o host usa o path da URL literalmente', async () => {
-  api.state.strictPaths = true;
-  const fresh = (await import('../src/storage.js?strict=1')).default;
-  try {
-    await fresh.writeFile('auth/creds.json', '{"registered":true}');
-    assert.equal(await fresh.readFile('auth/creds.json'), '{"registered":true}');
-    assert.match(String(fresh.storageStatus.urlForm), /absoluta na URL/);
-
-    // O caso que falhava em produção: a segunda gravação não achava o arquivo.
-    await fresh.writeFile('auth/creds.json', '{"registered":false}');
-    assert.equal(await fresh.readFile('auth/creds.json'), '{"registered":false}');
-
-    const restarted = (await import('../src/storage.js?strict2=1')).default;
-    assert.equal(await restarted.readFile('auth/creds.json'), '{"registered":false}');
-  } finally {
-    api.state.strictPaths = false;
-  }
-});
-
-test('lê o conteúdo quando a API devolve metadados com content', async () => {
-  const fresh = (await import('../src/storage.js?wrap=1')).default;
-  await fresh.writeFile('envelope.json', '{"a":1}');
-  assert.equal(await fresh.readFile('envelope.json'), '{"a":1}');
-  // A gravação seguinte tem que achar o mesmo arquivo, não criar outro.
-  await fresh.writeFile('envelope.json', '{"a":2}');
-  assert.equal(await fresh.readFile('envelope.json'), '{"a":2}');
-});
-
-test('baixa o arquivo quando o GET devolve só metadados', async () => {
+test('baixa pelo /storage/download quando o GET só traz metadados', async () => {
   api.state.metadataOnly = true;
-  const fresh = (await import('../src/storage.js?meta=1')).default;
   try {
-    await fresh.writeFile('metadados.json', '{"b":2}');
-    assert.equal(await fresh.readFile('metadados.json'), '{"b":2}');
+    await storageModule.writeFile('metadados.json', '{"b":2}');
+    assert.equal(await storageModule.readFile('metadados.json'), '{"b":2}');
   } finally {
     api.state.metadataOnly = false;
   }
 });
 
-test('gravação não falha quando a conferência não bate', async () => {
-  api.state.bogusRead = true;
-  const fresh = (await import('../src/storage.js?bogus=1')).default;
+test('token inválido dá erro claro, sem tentar login', async () => {
+  api.state.expireNextRequest = true;
+  await assert.rejects(
+    () => storageModule.readFile('config.json'),
+    error => {
+      assert.match(error.message, /\(401\)/);
+      assert.match(error.message, /CONFIG_STORAGE_TOKEN/);
+      return true;
+    }
+  );
+});
+
+test('o limite de upload vem do plano da conta', async () => {
+  assert.equal(await storageModule.detectLimit(), 104857600);
+  assert.equal(storageModule.storageStatus.maxBytes, 104857600);
+});
+
+test('413 da API vira erro de gravação', async () => {
+  api.state.maxBytes = 10;
   try {
-    await fresh.writeFile('conferencia.json', 'novo');
-    assert.ok(fresh.storageStatus.verifyError, 'deveria registrar o aviso de conferência');
-    assert.ok(api.files.has('/wabot/conferencia.json'), 'o arquivo existe mesmo assim');
+    await assert.rejects(() => storageModule.writeFile('grande-demais.json', 'x'.repeat(50)), /\(413\)/);
   } finally {
-    api.state.bogusRead = false;
+    api.state.maxBytes = 0;
   }
+});
+
+test('listFolder lista os arquivos da pasta', async () => {
+  await storageModule.writeFile('lista/a.json', '{}');
+  await storageModule.writeFile('lista/b.json', '{}');
+  const items = await storageModule.listFolder('lista');
+  assert.deepEqual(items.map(item => item.name).sort(), ['a.json', 'b.json']);
+  assert.deepEqual(await storageModule.listFolder('pasta-vazia'), []);
 });

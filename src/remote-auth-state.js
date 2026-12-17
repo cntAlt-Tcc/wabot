@@ -5,7 +5,7 @@ const DEFAULT_FLUSH_DELAY_MS = 700;
 const MAX_RETRY_DELAY_MS = 30_000;
 
 /**
- * Estado de autenticação do Baileys persistido na API apifile.
+ * Estado de autenticação do Baileys persistido na API de armazenamento (v$ync).
  *
  * O disco do Render é efêmero, então `useMultiFileAuthState` perderia a sessão a
  * cada deploy/restart. Aqui as credenciais e as chaves ficam em memória e são
@@ -224,7 +224,7 @@ export function createRemoteAuthState({
   };
 }
 
-/** Instância real, ligada à API apifile. */
+/** Instância real, ligada à API de armazenamento. */
 export function createStorageAuthState(options = {}) {
   return createRemoteAuthState({
     read: path => storage.readFile(path).catch(error => {

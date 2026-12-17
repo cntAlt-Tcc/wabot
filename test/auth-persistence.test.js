@@ -13,8 +13,8 @@ test.after(async () => {
 test('sessão pareada sobrevive a um restart pela API de arquivos', async () => {
   api = await startFakeApi();
   process.env.CONFIG_STORAGE_API_URL = api.url;
-  process.env.CONFIG_STORAGE_USERNAME = 'teste';
-  process.env.CONFIG_STORAGE_PASSWORD = 'senha-teste';
+  process.env.CONFIG_STORAGE_TOKEN = api.token;
+  
 
   const { createStorageAuthState } = await import('../src/remote-auth-state.js');
 
