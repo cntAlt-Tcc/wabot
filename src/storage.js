@@ -15,6 +15,10 @@ export const ROOT = config.storage.root;
 const REQUEST_TIMEOUT_MS = config.storage.timeoutMs;
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 const RETRY_DELAY_MS = 250;
+// A API devolve 500 interno com alguma frequência quando recebe várias
+// gravações juntas (acontece no pareamento, que grava ~10 arquivos de chaves).
+const RETRYABLE_STATUS = new Set([500, 502, 503, 504]);
+const MAX_ATTEMPTS = 3;
 
 const storageStatus = {
   lastWriteAt: 0,
@@ -61,7 +65,7 @@ function storageError(status, method, path, payload) {
 }
 
 /** Toda chamada passa por aqui: token, timeout, envelope e retry valem para tudo. */
-async function request(path, { method = 'GET', body, retry = true } = {}) {
+async function request(path, { method = 'GET', body, attempt = 1 } = {}) {
   const authToken = token();
   if (!authToken) {
     throw new Error('Token da API de armazenamento não configurado. Defina CONFIG_STORAGE_TOKEN.');
@@ -85,9 +89,9 @@ async function request(path, { method = 'GET', body, retry = true } = {}) {
     // instância e as credenciais da sessão.
     // POST entra na lista porque um POST que chegou e estourou o tempo volta como
     // 409 `already_exists`, que o writeFile já trata trocando para PUT.
-    if (retry && ['GET', 'PUT', 'DELETE', 'POST'].includes(method)) {
-      await wait(RETRY_DELAY_MS);
-      return request(path, { method, body, retry: false });
+    if (['GET', 'PUT', 'DELETE', 'POST'].includes(method) && attempt < MAX_ATTEMPTS) {
+      await wait(RETRY_DELAY_MS * attempt);
+      return request(path, { method, body, attempt: attempt + 1 });
     }
     const motivo = isTimeout(error) ? `tempo esgotado (${REQUEST_TIMEOUT_MS}ms)` : error.message;
     throw new Error(`Falha ao falar com o armazenamento: ${motivo}`);
@@ -99,10 +103,29 @@ async function request(path, { method = 'GET', body, retry = true } = {}) {
     error.message += ' — confira CONFIG_STORAGE_TOKEN';
     throw error;
   }
+  // 500/502/503/504 costumam ser transitórios (host frio, escrita concorrente).
+  if (RETRYABLE_STATUS.has(response.status) && attempt < MAX_ATTEMPTS) {
+    storageStatus.lastError = `erro ${response.status} em ${method} ${path} (tentativa ${attempt})`;
+    await wait(RETRY_DELAY_MS * attempt);
+    return request(path, { method, body, attempt: attempt + 1 });
+  }
   if (!response.ok || payload?.success === false) {
     throw storageError(response.status, method, path, payload);
   }
   return payload?.data ?? null;
+}
+
+/**
+ * Escritas passam uma de cada vez: o servidor não aguenta o lote de chaves do
+ * Baileys em paralelo e responde 500. A fila é só de mutações — leitura pode
+ * continuar concorrente.
+ */
+let mutationChain = Promise.resolve();
+
+function serialized(task) {
+  const run = mutationChain.then(task, task);
+  mutationChain = run.then(() => {}, () => {});
+  return run;
 }
 
 /** Caminho absoluto dentro da conta: `/wabot/settings.json`. */
@@ -147,14 +170,23 @@ async function ensureFolder(path) {
   if (ensuredFolders.has(path)) return;
   try {
     await request('/storage/folders', { method: 'POST', body: { path } });
+    ensuredFolders.add(path);
+    return;
   } catch (error) {
     // Já existe (409) ou caminho recusado (400): a escrita do arquivo decide.
-    if (error.status !== 409 && error.status !== 400) {
-      storageStatus.lastFolderError = error.message;
+    if (error.status === 400 || error.status === 409) {
+      ensuredFolders.add(path);
       return;
     }
+    // 500 pode ser "já existe" em servidor bugado: confirma listando a pasta.
+    try {
+      await request(`/storage/folders${encodePath(path)}`);
+      ensuredFolders.add(path);
+      return;
+    } catch {
+      storageStatus.lastFolderError = error.message;
+    }
   }
-  ensuredFolders.add(path);
 }
 
 /** Cria a cadeia inteira (/wabot, /wabot/auth, /wabot/auth/keys). */
@@ -203,24 +235,54 @@ async function readFile(name) {
  * PUT atualiza; 404 significa que o arquivo ainda não existe, então cria com
  * POST (e se o POST disser que já existe, volta para o PUT).
  */
-async function writeFile(name, content) {
+/** PUT que o servidor recusa com 5xx: apaga e cria de novo (último recurso). */
+async function recreate(path, text, cause) {
+  try {
+    await request(fileUrl(path), { method: 'DELETE' });
+  } catch (error) {
+    if (!isNotFound(error)) throw cause;
+  }
+  await ensureFolderTree(path.slice(0, path.lastIndexOf('/')));
+  try {
+    await request('/storage/files', { method: 'POST', body: { path, content: text } });
+  } catch (error) {
+    throw error.status >= 500 ? cause : error;
+  }
+  return path;
+}
+
+async function writeFileUnsafe(name, content) {
   const path = storagePath(name);
   const text = typeof content === 'string' ? content : String(content);
 
   try {
-    try {
-      await request(fileUrl(path), { method: 'PUT', body: { content: text } });
-    } catch (error) {
-      if (!isNotFound(error)) throw error;
-      await ensureFolderTree(path.slice(0, path.lastIndexOf('/')));
-      try {
-        await request('/storage/files', { method: 'POST', body: { path, content: text } });
-      } catch (createError) {
-        if (createError.status !== 409) throw createError;
-        await request(fileUrl(path), { method: 'PUT', body: { content: text } });
-      }
+    await request(fileUrl(path), { method: 'PUT', body: { content: text } });
+    return path;
+  } catch (error) {
+    if (!isNotFound(error)) {
+      if (error.status >= 500) return recreate(path, text, error);
+      throw error;
     }
+  }
 
+  await ensureFolderTree(path.slice(0, path.lastIndexOf('/')));
+  try {
+    await request('/storage/files', { method: 'POST', body: { path, content: text } });
+    return path;
+  } catch (error) {
+    if (error.status === 409) {
+      await request(fileUrl(path), { method: 'PUT', body: { content: text } });
+      return path;
+    }
+    if (error.status >= 500) return recreate(path, text, error);
+    throw error;
+  }
+}
+
+async function writeFile(name, content) {
+  const path = storagePath(name);
+  try {
+    await serialized(() => writeFileUnsafe(name, content));
     storageStatus.lastWriteAt = Date.now();
     storageStatus.lastError = null;
     storageStatus.writes += 1;
@@ -234,7 +296,7 @@ async function writeFile(name, content) {
 async function deleteFile(name) {
   const path = storagePath(name);
   try {
-    await request(fileUrl(path), { method: 'DELETE' });
+    await serialized(() => request(fileUrl(path), { method: 'DELETE' }));
     return { path, deleted: true };
   } catch (error) {
     if (isNotFound(error)) return null;

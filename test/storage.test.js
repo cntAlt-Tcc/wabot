@@ -134,3 +134,41 @@ test('listFolder lista os arquivos da pasta', async () => {
   assert.deepEqual(items.map(item => item.name).sort(), ['a.json', 'b.json']);
   assert.deepEqual(await storageModule.listFolder('pasta-vazia'), []);
 });
+
+test('repetição resolve 500 transitório', async () => {
+  api.state.failNextRequests = 2;
+  await storageModule.writeFile('instavel.json', '{"ok":true}');
+  assert.equal(await storageModule.readFile('instavel.json'), '{"ok":true}');
+});
+
+test('PUT que sempre devolve 500 é refeito apagando e criando', async () => {
+  await storageModule.writeFile('recria.json', 'antigo');
+  api.state.failPut = true;
+  try {
+    await storageModule.writeFile('recria.json', 'novo');
+  } finally {
+    api.state.failPut = false;
+  }
+  assert.equal(await storageModule.readFile('recria.json'), 'novo');
+});
+
+test('pasta com POST 500 mas existente é confirmada pela listagem', async () => {
+  api.folders.add('/wabot/pasta-500');
+  api.state.failFolderCreate = true;
+  const fresh = (await import('../src/storage.js?pasta500=1')).default;
+  try {
+    await fresh.writeFile('pasta-500/a.json', '{"a":1}');
+  } finally {
+    api.state.failFolderCreate = false;
+  }
+  assert.equal(await fresh.readFile('pasta-500/a.json'), '{"a":1}');
+  assert.equal(fresh.storageStatus.lastFolderError, null);
+});
+
+test('escritas concorrentes são enviadas uma de cada vez', async () => {
+  api.state.maxConcurrentWrites = 0;
+  await Promise.all(
+    Array.from({ length: 6 }, (_, i) => storageModule.writeFile(`lote/k${i}.json`, `{"i":${i}}`))
+  );
+  assert.equal(api.state.maxConcurrentWrites, 1, 'o servidor não pode receber duas gravações juntas');
+});
